@@ -10,6 +10,7 @@ import {
   ChurchMeetingTagStateEnum,
   CreateChurchPayload,
   CreateChurchReportPayload,
+  CreateVolunteerApplicationPayload,
   CreateVolunteerAttendancePayload,
   DeleteChurchStaffPayload,
   DeleteVolunteerAssignmentPayload,
@@ -21,6 +22,7 @@ import {
   GetVolunteerAssignmentsPayload,
   GetVolunteerAttendancePayload,
   ICalendarMeetingInstance,
+  ICheckVolunteerUserResponse,
   IChurch,
   IChurchCampus,
   IChurchMeeting,
@@ -33,16 +35,17 @@ import {
   IChurchStaff,
   ICreateUser,
   IMinistry,
-  IUpdateUser,
-  IUser,
   IMinistryAnalyticsResponse,
   IMinistryAttendanceMatrixResponse,
   IMinistryMeetingGroupAssignment,
   IMinistryWorkspaceOverview,
+  IPublicVolunteerCatalog,
   IRunCodeMigrationPayload,
   IRunCodeMigrationResponse,
   ISendServiceRemindersResponse,
   IServiceReminderPreviewResponse,
+  IUpdateUser,
+  IUser,
   IVolunteer,
   IVolunteerAssignment,
   IVolunteerAttendance,
@@ -237,9 +240,7 @@ export const churchApi = baseApi.injectEndpoints({
           url: `/church/${churchId}/branding/logo`,
           method: HttpRequestMethod.POST,
           data: formData,
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
+          headers: { 'Content-Type': 'multipart/form-data' },
         };
       },
       invalidatesTags: (_result, _error, arg) => [
@@ -270,9 +271,8 @@ export const churchApi = baseApi.injectEndpoints({
       transformResponse: (
         response: { data?: IChurchMember[]; total?: number } | IChurchMember[],
       ) => {
-        if (Array.isArray(response)) {
+        if (Array.isArray(response))
           return { data: response, total: response.length };
-        }
         return {
           data: response?.data || [],
           total: response?.total ?? (response?.data?.length || 0),
@@ -425,12 +425,9 @@ export const churchApi = baseApi.injectEndpoints({
         if (from) params.from = from;
         if (to) params.to = to;
         if (date) params.date = date;
-        if (churchMeetingIds && churchMeetingIds.length > 0) {
+        if (churchMeetingIds && churchMeetingIds.length > 0)
           params.churchMeetingIds = churchMeetingIds.join(',');
-        }
-        if (tagId) {
-          params.tagId = tagId;
-        }
+        if (tagId) params.tagId = tagId;
         return {
           microservice: MicroserviceEnum.Church,
           url: `/ministry/${id}/analytics`,
@@ -518,12 +515,10 @@ export const churchApi = baseApi.injectEndpoints({
     >({
       query: (args) => {
         const searchParams = new URLSearchParams();
-        if (args?.churchCampusId) {
+        if (args?.churchCampusId)
           searchParams.append('churchCampusId', args.churchCampusId);
-        }
-        if (args?.states && args.states.length > 0) {
+        if (args?.states && args.states.length > 0)
           args.states.forEach((s) => searchParams.append('states', s));
-        }
         const queryString = searchParams.toString();
         return {
           microservice: MicroserviceEnum.Church,
@@ -648,11 +643,7 @@ export const churchApi = baseApi.injectEndpoints({
       GetCalendarMeetingsArgs
     >({
       query: ({ churchCampusId, ministryId, from, to, tagId }) => {
-        const params: Record<string, string> = {
-          churchCampusId,
-          from,
-          to,
-        };
+        const params: Record<string, string> = { churchCampusId, from, to };
         if (ministryId) params.ministryId = ministryId;
         if (tagId) params.tagId = tagId;
         return {
@@ -998,9 +989,8 @@ export const churchApi = baseApi.injectEndpoints({
       transformResponse: (
         response: { data: IVolunteerAttendance[] } | IVolunteerAttendance[],
       ) => {
-        if (response && 'data' in response && Array.isArray(response.data)) {
+        if (response && 'data' in response && Array.isArray(response.data))
           return response.data;
-        }
         return Array.isArray(response) ? response : [];
       },
       providesTags: (result) =>
@@ -1176,9 +1166,7 @@ export const churchApi = baseApi.injectEndpoints({
         url: '/church/reports/upload-photo',
         method: HttpRequestMethod.POST,
         data: formData,
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+        headers: { 'Content-Type': 'multipart/form-data' },
       }),
     }),
 
@@ -1245,6 +1233,46 @@ export const churchApi = baseApi.injectEndpoints({
               { type: 'VolunteerAssignment', id: 'LIST' },
             ]
           : [{ type: 'VolunteerAssignment', id: 'LIST' }],
+    }),
+
+    getPublicVolunteerCatalog: builder.query<
+      IPublicVolunteerCatalog,
+      { churchId?: string } | void
+    >({
+      query: (args) => {
+        const params: Record<string, string> = {};
+        if (args?.churchId) params.churchId = args.churchId;
+        return {
+          microservice: MicroserviceEnum.Church,
+          url: '/volunteer-application/catalog',
+          method: HttpRequestMethod.GET,
+          params,
+        };
+      },
+    }),
+
+    checkVolunteerUser: builder.query<
+      ICheckVolunteerUserResponse,
+      { nationalId: string; nationalIdType?: string }
+    >({
+      query: (params) => ({
+        microservice: MicroserviceEnum.Church,
+        url: '/volunteer-application/check-user',
+        method: HttpRequestMethod.GET,
+        params,
+      }),
+    }),
+
+    createVolunteerApplication: builder.mutation<
+      { message: string; id: string },
+      CreateVolunteerApplicationPayload
+    >({
+      query: (data) => ({
+        microservice: MicroserviceEnum.Church,
+        url: '/volunteer-application',
+        method: HttpRequestMethod.POST,
+        data,
+      }),
     }),
   }),
   overrideExisting: false,
@@ -1323,4 +1351,7 @@ export const {
   useLazyGetMinistryServiceRemindersPreviewQuery,
   useSendMinistryServiceRemindersMutation,
   useRunCodeMigrationMutation,
+  useGetPublicVolunteerCatalogQuery,
+  useLazyCheckVolunteerUserQuery,
+  useCreateVolunteerApplicationMutation,
 } = churchApi;

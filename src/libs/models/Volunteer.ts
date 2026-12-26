@@ -8,21 +8,15 @@ import {
 } from './Ministry';
 import { IUser } from './User';
 
-export const MinistryVolunteerStateEnum = {
-  ...EntityState,
-} as const;
+export const MinistryVolunteerStateEnum = { ...EntityState } as const;
 export type MinistryVolunteerStateEnum =
   (typeof MinistryVolunteerStateEnum)[keyof typeof MinistryVolunteerStateEnum];
 
-export const ChurchMemberStateEnum = {
-  ...EntityState,
-} as const;
+export const ChurchMemberStateEnum = { ...EntityState } as const;
 export type ChurchMemberStateEnum =
   (typeof ChurchMemberStateEnum)[keyof typeof ChurchMemberStateEnum];
 
-export const MinistryVolunteerAssignmentStateEnum = {
-  ...EntityState,
-} as const;
+export const MinistryVolunteerAssignmentStateEnum = { ...EntityState } as const;
 export type MinistryVolunteerAssignmentStateEnum =
   (typeof MinistryVolunteerAssignmentStateEnum)[keyof typeof MinistryVolunteerAssignmentStateEnum];
 
@@ -229,6 +223,9 @@ export interface ICheckVolunteerUserResponse {
   maskedLastName?: string;
   maskedPhone?: string;
   maskedEmail?: string;
+  hasBirthday?: boolean;
+  hasPhone?: boolean;
+  hasEmail?: boolean;
 }
 
 export interface CreateVolunteerApplicationPayload {
@@ -273,9 +270,7 @@ export interface IPublicVolunteerCatalog {
   availableRoles: VolunteerRole[];
 }
 
-export const VolunteerPermissionGrantStateEnum = {
-  ...EntityState,
-} as const;
+export const VolunteerPermissionGrantStateEnum = { ...EntityState } as const;
 export type VolunteerPermissionGrantStateEnum =
   (typeof VolunteerPermissionGrantStateEnum)[keyof typeof VolunteerPermissionGrantStateEnum];
 

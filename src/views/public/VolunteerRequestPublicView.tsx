@@ -1,34 +1,77 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import {
-  CheckCircle2,
-  Sparkles,
-  Shield,
-  User,
-  MapPin,
-  AlertCircle,
-  Search,
-  LogIn,
-} from 'lucide-react';
-import { toast } from 'sonner';
-import Input from '@/components/ui/Input';
-import Select from '@/components/ui/Select';
-import PhoneInput from '@/components/ui/PhoneInput';
 import Button from '@/components/ui/Button';
-import { validatePhoneNumber } from '@/libs/utils/phone';
-import { useAppDispatch, useAppSelector } from '@/libs/state/redux/hooks';
-import {
-  CheckVolunteerUser,
-  CreateVolunteerApplication,
-  GetPublicVolunteerCatalog,
-} from '@/libs/state/redux/thunks/church/volunteerApplication.thunk';
+import Input from '@/components/ui/Input';
+import PhoneInput from '@/components/ui/PhoneInput';
+import Select from '@/components/ui/Select';
+import { APP_ROUTES } from '@/config/routes';
+import { DATE_FORMAT_ISO } from '@/libs/common-types/constants';
 import {
   ICheckVolunteerUserResponse,
-  VolunteerRole,
   ServiceAreaGroupStateEnum,
+  VolunteerRole,
 } from '@/libs/models';
-import { APP_ROUTES } from '@/config/routes';
+import { ApiCustomError } from '@/libs/state/redux/api/baseApi';
+import {
+  useCreateVolunteerApplicationMutation,
+  useGetPublicVolunteerCatalogQuery,
+  useLazyCheckVolunteerUserQuery,
+  useResolveChurchTenantQuery,
+} from '@/libs/state/redux/api/churchApi';
+import { validatePhoneNumber } from '@/libs/utils/phone';
+import {
+  getActiveTenantChurchId,
+  resolveTenantHostContext,
+} from '@/libs/utils/tenant';
+import { skipToken } from '@reduxjs/toolkit/query';
+import dayjs from 'dayjs';
+import {
+  AlertCircle,
+  CheckCircle2,
+  LogIn,
+  MapPin,
+  Search,
+  Shield,
+  Sparkles,
+  User,
+} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Extracts a human-readable error message from an RTK Query error object.
+ *
+ * @param {unknown} err - Error returned by an RTK Query `.unwrap()` call.
+ * @param {string} fallback - Default message when no specific error detail is available.
+ * @returns {string} Extracted user-facing error message.
+ */
+const extractRtkErrorMessage = (err: unknown, fallback: string): string => {
+  if (typeof err === 'string') return err;
+  const apiErr = err as ApiCustomError | undefined;
+  const firstValidationError = apiErr?.problemDetails?.errors?.[0]?.message;
+  if (typeof firstValidationError === 'string' && firstValidationError)
+    return firstValidationError;
+  if (typeof apiErr?.detail === 'string' && apiErr.detail) return apiErr.detail;
+  if (typeof apiErr?.message === 'string' && apiErr.message)
+    return apiErr.message;
+
+  const data = apiErr?.data as
+    { message?: string | string[] | { message?: string } } | undefined;
+  if (typeof data?.message === 'string' && data.message) return data.message;
+  if (Array.isArray(data?.message) && data.message.length > 0)
+    return data.message.join(', ');
+  if (
+    data?.message &&
+    typeof data.message === 'object' &&
+    !Array.isArray(data.message) &&
+    typeof data.message.message === 'string'
+  )
+    return data.message.message;
+
+  return fallback;
+};
 
 const ID_TYPES = [
   { value: 'CC', label: 'Cédula de Ciudadanía (CC)' },
@@ -57,21 +100,49 @@ const ROLE_OPTIONS = [
  */
 const VolunteerRequestPublicView: React.FC = () => {
   const { t } = useTranslation(['auth', 'common']);
-  const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const { catalog, loadingCatalog, submitting } = useAppSelector(
-    (state) => state.volunteerApplicationSlice
+  const hostContext = useMemo(() => resolveTenantHostContext(), []);
+  const { data: resolvedTenantChurch, isLoading: isResolvingTenant } =
+    useResolveChurchTenantQuery(
+      {
+        slug: hostContext.tenantSlug || undefined,
+        host: hostContext.hostname || undefined,
+        churchId: import.meta.env.VITE_CHURCH_ID || undefined,
+      },
+      { skip: hostContext.isSuperAdminHost },
+    );
+  const activeChurchId = resolvedTenantChurch?.id || getActiveTenantChurchId();
+  const shouldSkipCatalog = Boolean(
+    hostContext.tenantSlug && !activeChurchId && isResolvingTenant,
   );
+  const { data: catalog, isLoading: loadingCatalog } =
+    useGetPublicVolunteerCatalogQuery(
+      shouldSkipCatalog
+        ? skipToken
+        : activeChurchId
+          ? { churchId: activeChurchId }
+          : undefined,
+    );
+  const [triggerCheckUser, { isFetching: checkingUser }] =
+    useLazyCheckVolunteerUserQuery();
+  const [createVolunteerApplication, { isLoading: submitting }] =
+    useCreateVolunteerApplicationMutation();
 
-  const [churchCampusId, setChurchCampusId] = useState(searchParams.get('campusId') || '');
-  const [ministryAreaId, setMinistryAreaId] = useState(searchParams.get('areaId') || '');
+  const maxBirthday = useMemo(() => dayjs().format(DATE_FORMAT_ISO), []);
+
+  const [churchCampusId, setChurchCampusId] = useState(
+    searchParams.get('campusId') || '',
+  );
+  const [ministryAreaId, setMinistryAreaId] = useState(
+    searchParams.get('areaId') || '',
+  );
   const [ministryGroupConfigId, setMinistryGroupConfigId] = useState(
-    searchParams.get('groupId') || ''
+    searchParams.get('groupId') || '',
   );
   const [requestedRole, setRequestedRole] = useState<VolunteerRole | ''>(
-    (searchParams.get('role') as VolunteerRole) || ''
+    (searchParams.get('role') as VolunteerRole) || '',
   );
 
   const [firstName, setFirstName] = useState('');
@@ -85,12 +156,19 @@ const VolunteerRequestPublicView: React.FC = () => {
   const [email, setEmail] = useState('');
 
   // Lookup state for existing user
-  const [checkingUser, setCheckingUser] = useState(false);
   const [hasCheckedUser, setHasCheckedUser] = useState(false);
-  const [existingUser, setExistingUser] = useState<ICheckVolunteerUserResponse | null>(null);
+  const [existingUser, setExistingUser] =
+    useState<ICheckVolunteerUserResponse | null>(null);
 
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const missingBirthday = existingUser?.hasBirthday === false;
+  const missingPhone = existingUser?.hasPhone === false;
+  const missingEmail = existingUser?.hasEmail === false;
+  const hasMissingExistingUserFields = Boolean(
+    existingUser?.exists && (missingBirthday || missingPhone || missingEmail),
+  );
 
   const clearError = (field: string) => {
     setFieldErrors((prev) => {
@@ -100,10 +178,6 @@ const VolunteerRequestPublicView: React.FC = () => {
       return next;
     });
   };
-
-  useEffect(() => {
-    dispatch(GetPublicVolunteerCatalog());
-  }, [dispatch]);
 
   const ministryName = useMemo(() => {
     const target =
@@ -146,7 +220,9 @@ const VolunteerRequestPublicView: React.FC = () => {
       );
 
       if (sagForGroup && sagForGroup.length > 0) {
-        const allowedAreaIds = new Set(sagForGroup.map((sag) => sag.ministryAreaId));
+        const allowedAreaIds = new Set(
+          sagForGroup.map((sag) => sag.ministryAreaId),
+        );
         return catalog.ministryAreas.filter((a) => allowedAreaIds.has(a.id));
       }
     }
@@ -203,9 +279,7 @@ const VolunteerRequestPublicView: React.FC = () => {
    */
   const handleRoleChange = (newRole: VolunteerRole | '') => {
     setRequestedRole(newRole);
-    if (newRole === VolunteerRole.GROUP_COORDINATOR) {
-      setMinistryAreaId('');
-    }
+    if (newRole === VolunteerRole.GROUP_COORDINATOR) setMinistryAreaId('');
     clearError('requestedRole');
     clearError('ministryAreaId');
   };
@@ -230,12 +304,10 @@ const VolunteerRequestPublicView: React.FC = () => {
 
   const handleCheckUser = async () => {
     const errors: Record<string, string> = {};
-    if (!nationalIdType) {
+    if (!nationalIdType)
       errors.nationalIdType = t('auth:volunteer_request.toast_select_id_type');
-    }
-    if (!nationalId.trim()) {
+    if (!nationalId.trim())
       errors.nationalId = t('auth:volunteer_request.toast_enter_id');
-    }
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors((prev) => ({ ...prev, ...errors }));
@@ -244,15 +316,19 @@ const VolunteerRequestPublicView: React.FC = () => {
       return;
     }
 
-    setCheckingUser(true);
     try {
-      const result = await dispatch(
-        CheckVolunteerUser({
-          nationalId: nationalId.trim(),
-          nationalIdType,
-        })
-      ).unwrap();
+      const result = await triggerCheckUser({
+        nationalId: nationalId.trim(),
+        nationalIdType,
+      }).unwrap();
 
+      setBirthday('');
+      setPhone('');
+      setEmail('');
+      setDialCodePhone('+57');
+      clearError('birthday');
+      clearError('phone');
+      clearError('email');
       setHasCheckedUser(true);
       if (result.exists && result.userId) {
         setExistingUser(result);
@@ -261,11 +337,15 @@ const VolunteerRequestPublicView: React.FC = () => {
         setExistingUser(null);
         toast.info(t('auth:volunteer_request.toast_no_prev_record'));
       }
-    } catch {
-      setHasCheckedUser(true);
+    } catch (err: unknown) {
+      setHasCheckedUser(false);
       setExistingUser(null);
-    } finally {
-      setCheckingUser(false);
+      toast.error(
+        extractRtkErrorMessage(
+          err,
+          t('auth:volunteer_request.toast_check_error'),
+        ),
+      );
     }
   };
 
@@ -274,55 +354,69 @@ const VolunteerRequestPublicView: React.FC = () => {
 
     const errors: Record<string, string> = {};
 
-    if (!nationalIdType) {
+    if (!nationalIdType)
       errors.nationalIdType = t('auth:volunteer_request.toast_select_id_type');
-    }
-    if (!nationalId.trim()) {
+    if (!nationalId.trim())
       errors.nationalId = t('auth:volunteer_request.toast_enter_id');
-    }
     if (!hasCheckedUser) {
       toast.error(t('auth:volunteer_request.toast_check_doc_first'));
       setFieldErrors((prev) => ({ ...prev, ...errors }));
       return;
     }
-    if (!churchCampusId) {
+    if (!churchCampusId)
       errors.churchCampusId = t('auth:volunteer_request.toast_select_campus');
-    }
-    if (!ministryGroupConfigId) {
-      errors.ministryGroupConfigId = t('auth:volunteer_request.toast_select_group');
-    }
-    if (!requestedRole) {
+    if (!ministryGroupConfigId)
+      errors.ministryGroupConfigId = t(
+        'auth:volunteer_request.toast_select_group',
+      );
+    if (!requestedRole)
       errors.requestedRole = t('auth:volunteer_request.toast_select_role');
-    }
-    if (requestedRole && requestedRole !== VolunteerRole.GROUP_COORDINATOR && !ministryAreaId) {
+    if (
+      requestedRole &&
+      requestedRole !== VolunteerRole.GROUP_COORDINATOR &&
+      !ministryAreaId
+    ) {
       errors.ministryAreaId = t('auth:volunteer_request.toast_select_area');
     }
 
-    // Si es usuario nuevo, validar datos obligatorios
-    if (!existingUser?.userId) {
-      if (!firstName.trim()) {
-        errors.firstName = t('auth:volunteer_request.toast_enter_first_name');
+    const cleanPhone = phone.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (existingUser?.userId) {
+      if (missingBirthday && !birthday)
+        errors.birthday = t('auth:volunteer_request.toast_enter_birthday');
+      if (missingPhone && cleanPhone) {
+        const phoneVal = validatePhoneNumber(cleanPhone, dialCodePhone);
+        if (!phoneVal.isValid)
+          errors.phone =
+            phoneVal.error || t('auth:volunteer_request.toast_valid_phone');
       }
+      if (missingEmail && cleanEmail && !EMAIL_PATTERN.test(cleanEmail))
+        errors.email = t('auth:volunteer_request.email_invalid');
+    } else {
+      if (!firstName.trim())
+        errors.firstName = t('auth:volunteer_request.toast_enter_first_name');
       if (!lastName.trim()) {
         errors.lastName = t('auth:volunteer_request.toast_enter_last_name');
       } else {
         const lastNameParts = lastName.trim().split(/\s+/).filter(Boolean);
-        if (lastNameParts.length < 2) {
-          errors.lastName = t('auth:volunteer_request.toast_enter_both_last_names');
-        }
+        if (lastNameParts.length < 2)
+          errors.lastName = t(
+            'auth:volunteer_request.toast_enter_both_last_names',
+          );
       }
-      if (!birthday) {
+      if (!birthday)
         errors.birthday = t('auth:volunteer_request.toast_enter_birthday');
-      }
-      if (!gender) {
+      if (!gender)
         errors.gender = t('auth:volunteer_request.toast_select_gender');
+      if (cleanPhone) {
+        const phoneVal = validatePhoneNumber(cleanPhone, dialCodePhone);
+        if (!phoneVal.isValid)
+          errors.phone =
+            phoneVal.error || t('auth:volunteer_request.toast_valid_phone');
       }
-      if (phone && phone.trim()) {
-        const phoneVal = validatePhoneNumber(phone, dialCodePhone);
-        if (!phoneVal.isValid) {
-          errors.phone = phoneVal.error || t('auth:volunteer_request.toast_valid_phone');
-        }
-      }
+      if (cleanEmail && !EMAIL_PATTERN.test(cleanEmail))
+        errors.email = t('auth:volunteer_request.email_invalid');
     }
 
     if (Object.keys(errors).length > 0) {
@@ -334,55 +428,52 @@ const VolunteerRequestPublicView: React.FC = () => {
     setFieldErrors({});
 
     try {
-      const isGroupCoordinator = requestedRole === VolunteerRole.GROUP_COORDINATOR;
-      const areaIdPayload = isGroupCoordinator ? undefined : ministryAreaId || undefined;
+      const isGroupCoordinator =
+        requestedRole === VolunteerRole.GROUP_COORDINATOR;
+      const areaIdPayload = isGroupCoordinator
+        ? undefined
+        : ministryAreaId || undefined;
 
       if (existingUser?.userId) {
-        await dispatch(
-          CreateVolunteerApplication({
-            userId: existingUser.userId,
-            churchCampusId,
-            ministryAreaId: areaIdPayload,
-            ministryGroupConfigId,
-            requestedRole: requestedRole as VolunteerRole,
-          })
-        ).unwrap();
+        await createVolunteerApplication({
+          userId: existingUser.userId,
+          churchCampusId,
+          ministryAreaId: areaIdPayload,
+          ministryGroupConfigId,
+          requestedRole: requestedRole as VolunteerRole,
+          ...(missingBirthday && birthday ? { birthday } : {}),
+          ...(missingPhone && cleanPhone
+            ? { dialCodePhone, phone: cleanPhone }
+            : {}),
+          ...(missingEmail && cleanEmail ? { email: cleanEmail } : {}),
+        }).unwrap();
       } else {
-        await dispatch(
-          CreateVolunteerApplication({
-            churchCampusId,
-            ministryAreaId: areaIdPayload,
-            ministryGroupConfigId,
-            requestedRole: requestedRole as VolunteerRole,
-            firstName: firstName.trim(),
-            lastName: lastName.trim(),
-            nationalIdType,
-            nationalId: nationalId.trim(),
-            birthday,
-            gender,
-            dialCodePhone: phone.trim() ? dialCodePhone : undefined,
-            phone: phone.trim() || undefined,
-            email: email.trim().toLowerCase() || undefined,
-          })
-        ).unwrap();
+        await createVolunteerApplication({
+          churchCampusId,
+          ministryAreaId: areaIdPayload,
+          ministryGroupConfigId,
+          requestedRole: requestedRole as VolunteerRole,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          nationalIdType,
+          nationalId: nationalId.trim(),
+          birthday,
+          gender,
+          dialCodePhone: cleanPhone ? dialCodePhone : undefined,
+          phone: cleanPhone || undefined,
+          email: cleanEmail || undefined,
+        }).unwrap();
       }
 
       setSubmittedSuccess(true);
       toast.success(t('auth:volunteer_request.toast_submit_success'));
-    } catch (err: any) {
-      let msg = t('auth:volunteer_request.toast_submit_error');
-      if (typeof err === 'string') {
-        msg = err;
-      } else if (err?.message) {
-        if (typeof err.message === 'string') {
-          msg = err.message;
-        } else if (typeof err.message === 'object' && err.message?.message && typeof err.message.message === 'string') {
-          msg = err.message.message;
-        } else if (Array.isArray(err.message)) {
-          msg = err.message.join(', ');
-        }
-      }
-      toast.error(msg);
+    } catch (err: unknown) {
+      toast.error(
+        extractRtkErrorMessage(
+          err,
+          t('auth:volunteer_request.toast_submit_error'),
+        ),
+      );
     }
   };
 
@@ -400,9 +491,9 @@ const VolunteerRequestPublicView: React.FC = () => {
     setDialCodePhone('+57');
     setPhone('');
     setEmail('');
-    setCheckingUser(false);
     setHasCheckedUser(false);
     setExistingUser(null);
+    setFieldErrors({});
     setSubmittedSuccess(false);
   };
 
@@ -419,7 +510,9 @@ const VolunteerRequestPublicView: React.FC = () => {
               {t('auth:volunteer_request.submitted_title')}
             </h2>
             <p className="text-sm text-gray-600 leading-relaxed">
-              {t('auth:volunteer_request.submitted_desc', { ministry: ministryName })}
+              {t('auth:volunteer_request.submitted_desc', {
+                ministry: ministryName,
+              })}
             </p>
           </div>
 
@@ -427,13 +520,18 @@ const VolunteerRequestPublicView: React.FC = () => {
           <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3 text-left flex items-start gap-2.5 text-xs text-amber-900">
             <AlertCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <span className="font-bold">{t('auth:volunteer_request.multi_group_title')}</span> {t('auth:volunteer_request.multi_group_desc')}
+              <span className="font-bold">
+                {t('auth:volunteer_request.multi_group_title')}
+              </span>{' '}
+              {t('auth:volunteer_request.multi_group_desc')}
             </p>
           </div>
 
           <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 text-left text-xs text-gray-600 space-y-1.5">
             <div className="flex justify-between">
-              <span className="text-gray-400 font-medium">{t('auth:volunteer_request.volunteer_label')}</span>
+              <span className="text-gray-400 font-medium">
+                {t('auth:volunteer_request.volunteer_label')}
+              </span>
               <span className="font-semibold text-gray-800">
                 {existingUser
                   ? `${existingUser.maskedFirstName} ${existingUser.maskedLastName}`
@@ -441,35 +539,56 @@ const VolunteerRequestPublicView: React.FC = () => {
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-400 font-medium">{t('auth:volunteer_request.document_label')}</span>
-              <span className="font-semibold text-gray-800">{nationalIdType} {nationalId}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400 font-medium">{t('auth:volunteer_request.campus_label')}</span>
+              <span className="text-gray-400 font-medium">
+                {t('auth:volunteer_request.document_label')}
+              </span>
               <span className="font-semibold text-gray-800">
-                {catalog?.campuses?.find((c) => c.id === churchCampusId)?.name || 'Sede'}
+                {nationalIdType} {nationalId}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-400 font-medium">{t('auth:volunteer_request.group_label')}</span>
+              <span className="text-gray-400 font-medium">
+                {t('auth:volunteer_request.campus_label')}
+              </span>
               <span className="font-semibold text-gray-800">
-                {catalog?.ministryGroupConfigs?.find((g) => g.id === ministryGroupConfigId)?.name || 'Grupo'}
+                {catalog?.campuses?.find((c) => c.id === churchCampusId)
+                  ?.name || 'Sede'}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-400 font-medium">{t('auth:volunteer_request.role_label')}</span>
+              <span className="text-gray-400 font-medium">
+                {t('auth:volunteer_request.group_label')}
+              </span>
+              <span className="font-semibold text-gray-800">
+                {catalog?.ministryGroupConfigs?.find(
+                  (g) => g.id === ministryGroupConfigId,
+                )?.name || 'Grupo'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-400 font-medium">
+                {t('auth:volunteer_request.role_label')}
+              </span>
               <span className="font-semibold text-emerald-600">
-                {ROLE_OPTIONS.find((r) => r.value === requestedRole)?.label || requestedRole}
+                {ROLE_OPTIONS.find((r) => r.value === requestedRole)?.label ||
+                  requestedRole}
               </span>
             </div>
-            {requestedRole !== VolunteerRole.GROUP_COORDINATOR && ministryAreaId && (
-              <div className="flex justify-between">
-                <span className="text-gray-400 font-medium">{t('auth:volunteer_request.area_label')}</span>
-                <span className="font-semibold text-gray-800">
-                  {catalog?.ministryAreas?.find((a) => a.id === ministryAreaId)?.name}
-                </span>
-              </div>
-            )}
+            {requestedRole !== VolunteerRole.GROUP_COORDINATOR &&
+              ministryAreaId && (
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-medium">
+                    {t('auth:volunteer_request.area_label')}
+                  </span>
+                  <span className="font-semibold text-gray-800">
+                    {
+                      catalog?.ministryAreas?.find(
+                        (a) => a.id === ministryAreaId,
+                      )?.name
+                    }
+                  </span>
+                </div>
+              )}
           </div>
 
           <div className="space-y-2.5 pt-1">
@@ -503,7 +622,11 @@ const VolunteerRequestPublicView: React.FC = () => {
         {/* Header Branding */}
         <div className="text-center space-y-3">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-white p-2 shadow-md border border-gray-100 mx-auto">
-            <img src="/logo-iglekids.png" alt="Logo" className="w-full h-full object-contain" />
+            <img
+              src="/logo-iglekids.png"
+              alt="Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
@@ -522,7 +645,10 @@ const VolunteerRequestPublicView: React.FC = () => {
           <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3 sm:p-3.5 max-w-md mx-auto text-left flex items-start gap-2.5 shadow-xs">
             <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-900 leading-relaxed font-medium">
-              <span className="font-bold">{t('auth:volunteer_request.multi_group_warning_prefix')}</span> {t('auth:volunteer_request.multi_group_warning_text')}
+              <span className="font-bold">
+                {t('auth:volunteer_request.multi_group_warning_prefix')}
+              </span>{' '}
+              {t('auth:volunteer_request.multi_group_warning_text')}
             </p>
           </div>
         </div>
@@ -550,9 +676,15 @@ const VolunteerRequestPublicView: React.FC = () => {
                   onChange={(e) => handleDocumentTypeChange(e.target.value)}
                   error={fieldErrors.nationalIdType}
                 >
-                  <option value="" className="text-gray-700 bg-white">{t('auth:volunteer_request.id_type_select')}</option>
+                  <option value="" className="text-gray-700 bg-white">
+                    {t('auth:volunteer_request.id_type_select')}
+                  </option>
                   {ID_TYPES.map((idType) => (
-                    <option key={idType.value} value={idType.value} className="text-gray-900 bg-white font-medium">
+                    <option
+                      key={idType.value}
+                      value={idType.value}
+                      className="text-gray-900 bg-white font-medium"
+                    >
                       {idType.label}
                     </option>
                   ))}
@@ -562,16 +694,16 @@ const VolunteerRequestPublicView: React.FC = () => {
                 <Input
                   label={t('auth:volunteer_request.id_number')}
                   required
-                  placeholder={t('auth:volunteer_request.id_number_placeholder')}
+                  placeholder={t(
+                    'auth:volunteer_request.id_number_placeholder',
+                  )}
                   value={nationalId}
                   onChange={(e) => handleDocumentChange(e.target.value)}
                   error={fieldErrors.nationalId}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      if (!checkingUser) {
-                        handleCheckUser();
-                      }
+                      if (!checkingUser) handleCheckUser();
                     }
                   }}
                 />
@@ -604,14 +736,21 @@ const VolunteerRequestPublicView: React.FC = () => {
                       {t('auth:volunteer_request.server_identified_badge')}
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-gray-900 mt-1 truncate">
-                      {existingUser.maskedFirstName} {existingUser.maskedLastName}
+                      {existingUser.maskedFirstName}{' '}
+                      {existingUser.maskedLastName}
                     </h3>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-gray-600 mt-0.5">
                       {existingUser.maskedPhone && (
-                        <span><span className="text-gray-400">Tel:</span> {existingUser.maskedPhone}</span>
+                        <span>
+                          <span className="text-gray-400">Tel:</span>{' '}
+                          {existingUser.maskedPhone}
+                        </span>
                       )}
                       {existingUser.maskedEmail && (
-                        <span><span className="text-gray-400">Email:</span> {existingUser.maskedEmail}</span>
+                        <span>
+                          <span className="text-gray-400">Email:</span>{' '}
+                          {existingUser.maskedEmail}
+                        </span>
                       )}
                     </div>
                     <p className="text-[11px] text-emerald-700 font-medium mt-1">
@@ -632,12 +771,82 @@ const VolunteerRequestPublicView: React.FC = () => {
               </div>
             )}
 
+            {/* Feedback: Usuario encontrado con datos faltantes */}
+            {hasCheckedUser && hasMissingExistingUserFields && (
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-3">
+                <div className="flex items-start gap-2.5 text-xs text-amber-900">
+                  <AlertCircle
+                    size={17}
+                    className="text-amber-600 shrink-0 mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold">
+                      {t('auth:volunteer_request.missing_data_title')}
+                    </span>
+                    <p className="mt-0.5 text-amber-800">
+                      {t('auth:volunteer_request.missing_data_desc')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {missingBirthday && (
+                    <Input
+                      label={t('auth:volunteer_request.birthday')}
+                      type="date"
+                      max={maxBirthday}
+                      required
+                      value={birthday}
+                      onChange={(e) => {
+                        setBirthday(e.target.value);
+                        clearError('birthday');
+                      }}
+                      error={fieldErrors.birthday}
+                    />
+                  )}
+                  {missingPhone && (
+                    <PhoneInput
+                      label={t('auth:volunteer_request.phone')}
+                      dialCode={dialCodePhone}
+                      phone={phone}
+                      onDialCodeChange={setDialCodePhone}
+                      onPhoneChange={(val) => {
+                        setPhone(val);
+                        clearError('phone');
+                      }}
+                      error={fieldErrors.phone}
+                    />
+                  )}
+                  {missingEmail && (
+                    <Input
+                      label={t('auth:volunteer_request.email')}
+                      type="email"
+                      placeholder={t(
+                        'auth:volunteer_request.email_placeholder',
+                      )}
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearError('email');
+                      }}
+                      error={fieldErrors.email}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Feedback: Usuario nuevo */}
             {hasCheckedUser && !existingUser?.exists && (
               <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-sky-900">
-                <AlertCircle size={17} className="text-sky-600 shrink-0 mt-0.5" />
+                <AlertCircle
+                  size={17}
+                  className="text-sky-600 shrink-0 mt-0.5"
+                />
                 <div>
-                  <span className="font-bold">{t('auth:volunteer_request.no_prev_record_title')}</span>
+                  <span className="font-bold">
+                    {t('auth:volunteer_request.no_prev_record_title')}
+                  </span>
                   <p className="mt-0.5 text-sky-800">
                     {t('auth:volunteer_request.no_prev_record_desc')}
                   </p>
@@ -660,7 +869,9 @@ const VolunteerRequestPublicView: React.FC = () => {
                 <Input
                   label={t('auth:volunteer_request.first_name')}
                   required
-                  placeholder={t('auth:volunteer_request.first_name_placeholder')}
+                  placeholder={t(
+                    'auth:volunteer_request.first_name_placeholder',
+                  )}
                   value={firstName}
                   onChange={(e) => {
                     setFirstName(e.target.value);
@@ -671,7 +882,9 @@ const VolunteerRequestPublicView: React.FC = () => {
                 <Input
                   label={t('auth:volunteer_request.last_name')}
                   required
-                  placeholder={t('auth:volunteer_request.last_name_placeholder')}
+                  placeholder={t(
+                    'auth:volunteer_request.last_name_placeholder',
+                  )}
                   value={lastName}
                   onChange={(e) => {
                     setLastName(e.target.value);
@@ -685,6 +898,7 @@ const VolunteerRequestPublicView: React.FC = () => {
                 <Input
                   label={t('auth:volunteer_request.birthday')}
                   type="date"
+                  max={maxBirthday}
                   required
                   value={birthday}
                   onChange={(e) => {
@@ -703,9 +917,15 @@ const VolunteerRequestPublicView: React.FC = () => {
                   }}
                   error={fieldErrors.gender}
                 >
-                  <option value="" className="text-gray-700 bg-white">{t('auth:volunteer_request.gender_placeholder')}</option>
+                  <option value="" className="text-gray-700 bg-white">
+                    {t('auth:volunteer_request.gender_placeholder')}
+                  </option>
                   {GENDER_OPTIONS.map((g) => (
-                    <option key={g.value} value={g.value} className="text-gray-900 bg-white font-medium">
+                    <option
+                      key={g.value}
+                      value={g.value}
+                      className="text-gray-900 bg-white font-medium"
+                    >
                       {g.label}
                     </option>
                   ))}
@@ -729,7 +949,11 @@ const VolunteerRequestPublicView: React.FC = () => {
                   type="email"
                   placeholder={t('auth:volunteer_request.email_placeholder')}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearError('email');
+                  }}
+                  error={fieldErrors.email}
                 />
               </div>
             </div>
@@ -742,7 +966,9 @@ const VolunteerRequestPublicView: React.FC = () => {
                 <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
                   <MapPin size={18} className="text-emerald-600" />
                   <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wide">
-                    {!existingUser?.exists ? t('auth:volunteer_request.section_placement_new') : t('auth:volunteer_request.section_placement_existing')}
+                    {!existingUser?.exists
+                      ? t('auth:volunteer_request.section_placement_new')
+                      : t('auth:volunteer_request.section_placement_existing')}
                   </h2>
                 </div>
 
@@ -755,9 +981,15 @@ const VolunteerRequestPublicView: React.FC = () => {
                     disabled={loadingCatalog}
                     error={fieldErrors.churchCampusId}
                   >
-                    <option value="" className="text-gray-700 bg-white">{t('auth:volunteer_request.campus_placeholder')}</option>
+                    <option value="" className="text-gray-700 bg-white">
+                      {t('auth:volunteer_request.campus_placeholder')}
+                    </option>
                     {catalog?.campuses?.map((c) => (
-                      <option key={c.id} value={c.id} className="text-gray-900 bg-white font-medium">
+                      <option
+                        key={c.id}
+                        value={c.id}
+                        className="text-gray-900 bg-white font-medium"
+                      >
                         {c.name}
                       </option>
                     ))}
@@ -775,11 +1007,15 @@ const VolunteerRequestPublicView: React.FC = () => {
                       {!churchCampusId
                         ? t('auth:volunteer_request.select_campus_first')
                         : filteredGroups.length === 0
-                        ? t('auth:volunteer_request.no_groups_for_campus')
-                        : t('auth:volunteer_request.select_group_item')}
+                          ? t('auth:volunteer_request.no_groups_for_campus')
+                          : t('auth:volunteer_request.select_group_item')}
                     </option>
                     {filteredGroups.map((g) => (
-                      <option key={g.id} value={g.id} className="text-gray-900 bg-white font-medium">
+                      <option
+                        key={g.id}
+                        value={g.id}
+                        className="text-gray-900 bg-white font-medium"
+                      >
                         {g.name}
                       </option>
                     ))}
@@ -789,44 +1025,61 @@ const VolunteerRequestPublicView: React.FC = () => {
                     label={t('auth:volunteer_request.role')}
                     required
                     value={requestedRole}
-                    onChange={(e) => handleRoleChange(e.target.value as VolunteerRole)}
+                    onChange={(e) =>
+                      handleRoleChange(e.target.value as VolunteerRole)
+                    }
                     disabled={!ministryGroupConfigId}
                     error={fieldErrors.requestedRole}
                   >
                     <option value="" className="text-gray-700 bg-white">
-                      {!ministryGroupConfigId ? t('auth:volunteer_request.select_group_first') : t('auth:volunteer_request.select_role_item')}
+                      {!ministryGroupConfigId
+                        ? t('auth:volunteer_request.select_group_first')
+                        : t('auth:volunteer_request.select_role_item')}
                     </option>
                     {ROLE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value} className="text-gray-900 bg-white font-medium">
+                      <option
+                        key={opt.value}
+                        value={opt.value}
+                        className="text-gray-900 bg-white font-medium"
+                      >
                         {opt.label}
                       </option>
                     ))}
                   </Select>
 
-                  {requestedRole && requestedRole !== VolunteerRole.GROUP_COORDINATOR && (
-                    <Select
-                      label={t('auth:volunteer_request.area')}
-                      required
-                      value={ministryAreaId}
-                      onChange={(e) => {
-                        setMinistryAreaId(e.target.value);
-                        clearError('ministryAreaId');
-                      }}
-                      disabled={loadingCatalog || !churchCampusId || !ministryGroupConfigId}
-                      error={fieldErrors.ministryAreaId}
-                    >
-                      <option value="" className="text-gray-700 bg-white">
-                        {filteredAreas.length === 0
-                          ? t('auth:volunteer_request.no_areas_available')
-                          : t('auth:volunteer_request.select_area_item')}
-                      </option>
-                      {filteredAreas.map((a) => (
-                        <option key={a.id} value={a.id} className="text-gray-900 bg-white font-medium">
-                          {a.name}
+                  {requestedRole &&
+                    requestedRole !== VolunteerRole.GROUP_COORDINATOR && (
+                      <Select
+                        label={t('auth:volunteer_request.area')}
+                        required
+                        value={ministryAreaId}
+                        onChange={(e) => {
+                          setMinistryAreaId(e.target.value);
+                          clearError('ministryAreaId');
+                        }}
+                        disabled={
+                          loadingCatalog ||
+                          !churchCampusId ||
+                          !ministryGroupConfigId
+                        }
+                        error={fieldErrors.ministryAreaId}
+                      >
+                        <option value="" className="text-gray-700 bg-white">
+                          {filteredAreas.length === 0
+                            ? t('auth:volunteer_request.no_areas_available')
+                            : t('auth:volunteer_request.select_area_item')}
                         </option>
-                      ))}
-                    </Select>
-                  )}
+                        {filteredAreas.map((a) => (
+                          <option
+                            key={a.id}
+                            value={a.id}
+                            className="text-gray-900 bg-white font-medium"
+                          >
+                            {a.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
                 </div>
               </div>
 
@@ -838,7 +1091,9 @@ const VolunteerRequestPublicView: React.FC = () => {
                   loading={submitting}
                   className="rounded-2xl py-3.5 text-base font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/25 transition-all cursor-pointer"
                 >
-                  {submitting ? t('auth:volunteer_request.submitting') : t('auth:volunteer_request.submit')}
+                  {submitting
+                    ? t('auth:volunteer_request.submitting')
+                    : t('auth:volunteer_request.submit')}
                 </Button>
                 <p className="text-[11px] text-center text-gray-400 mt-2">
                   {t('auth:volunteer_request.privacy_notice')}

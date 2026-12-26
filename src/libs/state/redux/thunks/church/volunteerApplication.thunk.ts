@@ -1,9 +1,6 @@
 import { HttpRequestMethod, MS } from '@/libs/common-types/global';
 import {
-  CreateVolunteerApplicationPayload,
   GetVolunteerApplicationsPayload,
-  ICheckVolunteerUserResponse,
-  IPublicVolunteerCatalog,
   IVolunteerApplication,
   PaginationResponse,
   RejectVolunteerApplicationPayload,
@@ -20,7 +17,10 @@ import { RootState } from '../../store';
  * @param {string} fallback - Default message if none is extracted.
  * @returns {string} Clean string error message.
  */
-export const extractThunkErrorMessage = (err: unknown, fallback: string): string => {
+export const extractThunkErrorMessage = (
+  err: unknown,
+  fallback: string,
+): string => {
   const error = err as AxiosError<any>;
   const data = error?.response?.data;
   if (typeof data === 'string') return data;
@@ -39,99 +39,6 @@ export const extractThunkErrorMessage = (err: unknown, fallback: string): string
 };
 
 /**
- * Fetches the public catalog of campuses, areas, groups, and roles without authentication.
- *
- * @param {string} [churchId] - Optional church ID.
- * @returns {Promise<IPublicVolunteerCatalog>} Catalog containing campuses, areas, groups, and roles.
- */
-export const GetPublicVolunteerCatalog = createAsyncThunk(
-  'church/GetPublicVolunteerCatalog',
-  async (churchId: string | undefined = undefined, { rejectWithValue }) => {
-    try {
-      const response = (
-        await microserviceApiRequest({
-          microservice: MS.Church,
-          method: HttpRequestMethod.GET,
-          url: '/volunteer-application/catalog',
-          options: {
-            params: churchId ? { churchId } : {},
-          },
-        })
-      ).data;
-
-      return response as IPublicVolunteerCatalog;
-    } catch (err) {
-      return rejectWithValue(
-        extractThunkErrorMessage(err, 'Error al cargar el catálogo de voluntariado')
-      );
-    }
-  },
-);
-
-/**
- * Checks if a user already exists by document type and national ID, returning masked data.
- *
- * @param {{ nationalId: string; nationalIdType?: string }} params - Identification query.
- * @returns {Promise<ICheckVolunteerUserResponse>} Masked result.
- */
-export const CheckVolunteerUser = createAsyncThunk(
-  'church/CheckVolunteerUser',
-  async (
-    params: { nationalId: string; nationalIdType?: string },
-    { rejectWithValue }
-  ) => {
-    try {
-      const response = (
-        await microserviceApiRequest({
-          microservice: MS.Church,
-          method: HttpRequestMethod.GET,
-          url: '/volunteer-application/check-user',
-          options: {
-            params,
-          },
-        })
-      ).data;
-
-      return response as ICheckVolunteerUserResponse;
-    } catch (err) {
-      return rejectWithValue(
-        extractThunkErrorMessage(err, 'Error al verificar el documento')
-      );
-    }
-  },
-);
-
-/**
- * Submits a public volunteer application form from the QR registration view.
- *
- * @param {CreateVolunteerApplicationPayload} payload - Application details.
- * @returns {Promise<{ message: string; id: string }>} Server confirmation.
- */
-export const CreateVolunteerApplication = createAsyncThunk(
-  'church/CreateVolunteerApplication',
-  async (payload: CreateVolunteerApplicationPayload, { rejectWithValue }) => {
-    try {
-      const response = (
-        await microserviceApiRequest({
-          microservice: MS.Church,
-          method: HttpRequestMethod.POST,
-          url: '/volunteer-application',
-          options: {
-            data: payload,
-          },
-        })
-      ).data;
-
-      return response as { message: string; id: string };
-    } catch (err) {
-      return rejectWithValue(
-        extractThunkErrorMessage(err, 'Error al registrar la postulación')
-      );
-    }
-  },
-);
-
-/**
  * Fetches volunteer applications visible within the coordinator's authority scope.
  *
  * @param {GetVolunteerApplicationsPayload} [payload] - Query filters and pagination.
@@ -139,7 +46,10 @@ export const CreateVolunteerApplication = createAsyncThunk(
  */
 export const GetVolunteerApplications = createAsyncThunk(
   'church/GetVolunteerApplications',
-  async (payload: GetVolunteerApplicationsPayload = {}, { getState, rejectWithValue }) => {
+  async (
+    payload: GetVolunteerApplicationsPayload = {},
+    { getState, rejectWithValue },
+  ) => {
     const state = getState() as RootState;
     const { token } = state.authSlice;
 
@@ -150,8 +60,10 @@ export const GetVolunteerApplications = createAsyncThunk(
     if (payload.status) params.status = payload.status;
     if (payload.churchCampusId) params.churchCampusId = payload.churchCampusId;
     if (payload.ministryAreaId) params.ministryAreaId = payload.ministryAreaId;
-    if (payload.ministryGroupConfigId) params.ministryGroupConfigId = payload.ministryGroupConfigId;
-    if (payload.search && payload.search.trim()) params.search = payload.search.trim();
+    if (payload.ministryGroupConfigId)
+      params.ministryGroupConfigId = payload.ministryGroupConfigId;
+    if (payload.search && payload.search.trim())
+      params.search = payload.search.trim();
 
     try {
       const response = (
@@ -159,18 +71,19 @@ export const GetVolunteerApplications = createAsyncThunk(
           microservice: MS.Church,
           method: HttpRequestMethod.GET,
           url: '/volunteer-application',
-          options: {
-            params,
-            headers: { Authorization: `Bearer ${token}` },
-          },
+          options: { params, headers: { Authorization: `Bearer ${token}` } },
         })
       ).data;
 
       const isArray = Array.isArray(response);
-      const rawApps: IVolunteerApplication[] = isArray ? response : response?.data || [];
+      const rawApps: IVolunteerApplication[] = isArray
+        ? response
+        : response?.data || [];
       const currentPage: number = isArray ? 1 : response?.currentPage || 1;
       const totalPages: number = isArray ? 1 : response?.totalPages || 1;
-      const totalItems: number = isArray ? rawApps.length : response?.totalItems ?? rawApps.length;
+      const totalItems: number = isArray
+        ? rawApps.length
+        : (response?.totalItems ?? rawApps.length);
 
       return {
         data: rawApps,
@@ -180,7 +93,10 @@ export const GetVolunteerApplications = createAsyncThunk(
       } as PaginationResponse<IVolunteerApplication>;
     } catch (err) {
       return rejectWithValue(
-        extractThunkErrorMessage(err, 'Error al obtener las postulaciones de servidores')
+        extractThunkErrorMessage(
+          err,
+          'Error al obtener las postulaciones de servidores',
+        ),
       );
     }
   },
@@ -204,16 +120,14 @@ export const ApproveVolunteerApplication = createAsyncThunk(
           microservice: MS.Church,
           method: HttpRequestMethod.POST,
           url: `/volunteer-application/${id}/approve`,
-          options: {
-            headers: { Authorization: `Bearer ${token}` },
-          },
+          options: { headers: { Authorization: `Bearer ${token}` } },
         })
       ).data;
 
       return response as IVolunteerApplication;
     } catch (err) {
       return rejectWithValue(
-        extractThunkErrorMessage(err, 'Error al aprobar la postulación')
+        extractThunkErrorMessage(err, 'Error al aprobar la postulación'),
       );
     }
   },
@@ -227,7 +141,10 @@ export const ApproveVolunteerApplication = createAsyncThunk(
  */
 export const RejectVolunteerApplication = createAsyncThunk(
   'church/RejectVolunteerApplication',
-  async (payload: RejectVolunteerApplicationPayload, { getState, rejectWithValue }) => {
+  async (
+    payload: RejectVolunteerApplicationPayload,
+    { getState, rejectWithValue },
+  ) => {
     const state = getState() as RootState;
     const { token } = state.authSlice;
 
@@ -247,7 +164,7 @@ export const RejectVolunteerApplication = createAsyncThunk(
       return response as IVolunteerApplication;
     } catch (err) {
       return rejectWithValue(
-        extractThunkErrorMessage(err, 'Error al rechazar la postulación')
+        extractThunkErrorMessage(err, 'Error al rechazar la postulación'),
       );
     }
   },
