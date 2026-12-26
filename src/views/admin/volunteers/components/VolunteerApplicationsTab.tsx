@@ -1,48 +1,49 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import {
-  Check,
-  X,
-  RotateCcw,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  Phone,
-  Mail,
-  Calendar,
-  Inbox,
-  AlertCircle,
-  Loader2,
-  ChevronDown,
-  ArrowUp,
-} from 'lucide-react';
-import { toast } from 'sonner';
-import clsx from 'clsx';
-import dayjs from 'dayjs';
 import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import Select from '@/components/ui/Select';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import { CellListSkeleton } from '@/components/ui/DetailSkeleton';
 import EndOfListFunnyBadge from '@/components/ui/EndOfListFunnyBadge';
+import Input from '@/components/ui/Input';
+import Select from '@/components/ui/Select';
 import { useInfiniteScroll } from '@/libs/hooks/useInfiniteScroll';
-import { formatDateTime } from '@/libs/utils/date';
-import { capitalizeWords, formatPersonFullName } from '@/libs/utils/text';
-import { useAppDispatch, useAppSelector } from '@/libs/state/redux/hooks';
 import { useChurchTerm } from '@/libs/hooks/useTerm';
-import { FaWhatsapp } from 'react-icons/fa6';
-import {
-  ApproveVolunteerApplication,
-  GetVolunteerApplications,
-  RejectVolunteerApplication,
-} from '@/libs/state/redux/thunks/church/volunteerApplication.thunk';
 import {
   IVolunteerApplication,
   VolunteerApplicationStatus,
   VolunteerRole,
 } from '@/libs/models';
+import { useAppDispatch, useAppSelector } from '@/libs/state/redux/hooks';
+import {
+  ApproveVolunteerApplication,
+  GetVolunteerApplications,
+  RejectVolunteerApplication,
+} from '@/libs/state/redux/thunks/church/volunteerApplication.thunk';
+import { formatDateTime } from '@/libs/utils/date';
+import { capitalizeWords, formatPersonFullName } from '@/libs/utils/text';
+import clsx from 'clsx';
+import dayjs from 'dayjs';
+import {
+  AlertCircle,
+  ArrowUp,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Inbox,
+  Loader2,
+  Phone,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FaWhatsapp } from 'react-icons/fa6';
+import { useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 
-const STATUS_TABS: { label: string; value: VolunteerApplicationStatus | 'ALL' }[] = [
+const STATUS_TABS: {
+  label: string;
+  value: VolunteerApplicationStatus | 'ALL';
+}[] = [
   { label: 'Pendientes', value: VolunteerApplicationStatus.PENDING },
   { label: 'Aprobadas', value: VolunteerApplicationStatus.APPROVED },
   { label: 'Rechazadas', value: VolunteerApplicationStatus.REJECTED },
@@ -69,7 +70,9 @@ export interface VolunteerApplicationsTabProps {
  * @param {VolunteerApplicationsTabProps} props - Component properties.
  * @returns {JSX.Element} Rendered applications review tab.
  */
-export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> = ({
+export const VolunteerApplicationsTab: React.FC<
+  VolunteerApplicationsTabProps
+> = ({
   initialCampusId,
   initialGroupId,
   lockGroup = false,
@@ -96,30 +99,28 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
   const campuses = useAppSelector((state) => state.churchCampusSlice.data);
   const { areasByMinistry } = useAppSelector((state) => state.ministrySlice);
 
-  const [statusFilter, setStatusFilter] = useState<VolunteerApplicationStatus | 'ALL'>(
-    VolunteerApplicationStatus.PENDING
-  );
+  const [statusFilter, setStatusFilter] = useState<
+    VolunteerApplicationStatus | 'ALL'
+  >(VolunteerApplicationStatus.PENDING);
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [selectedCampusFilter, setSelectedCampusFilter] = useState(initialCampusId || 'ALL');
+  const [selectedCampusFilter, setSelectedCampusFilter] = useState(
+    initialCampusId || 'ALL',
+  );
   const [selectedAreaFilter, setSelectedAreaFilter] = useState('ALL');
 
   // Keep campus filter synchronized if initialCampusId changes
   useEffect(() => {
-    if (initialCampusId) {
-      setSelectedCampusFilter(initialCampusId);
-    }
+    if (initialCampusId) setSelectedCampusFilter(initialCampusId);
   }, [initialCampusId]);
 
   // Approval modal state
-  const [applicationToApprove, setApplicationToApprove] = useState<IVolunteerApplication | null>(
-    null
-  );
+  const [applicationToApprove, setApplicationToApprove] =
+    useState<IVolunteerApplication | null>(null);
 
   // Rejection modal state
-  const [applicationToReject, setApplicationToReject] = useState<IVolunteerApplication | null>(
-    null
-  );
+  const [applicationToReject, setApplicationToReject] =
+    useState<IVolunteerApplication | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
 
   const location = useLocation();
@@ -141,18 +142,15 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
     };
 
     const mainEl = document.querySelector('main');
-    if (mainEl) {
+    if (mainEl)
       mainEl.addEventListener('scroll', handleScroll, { passive: true });
-    }
     window.addEventListener('scroll', handleScroll, { passive: true });
     document.addEventListener('scroll', handleScroll, { passive: true });
 
     handleScroll();
 
     return () => {
-      if (mainEl) {
-        mainEl.removeEventListener('scroll', handleScroll);
-      }
+      if (mainEl) mainEl.removeEventListener('scroll', handleScroll);
       window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('scroll', handleScroll);
     };
@@ -165,9 +163,7 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
    */
   const handleScrollToTop = (): void => {
     const mainEl = document.querySelector('main');
-    if (mainEl) {
-      mainEl.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    if (mainEl) mainEl.scrollTo({ top: 0, behavior: 'smooth' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     document.documentElement?.scrollTo({ top: 0, behavior: 'smooth' });
     document.body?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -184,13 +180,15 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
   // Fetch applications
   const fetchApplications = useCallback(
     (page = 1) => {
-      const effectiveCampusId = lockGroup && initialCampusId
-        ? initialCampusId
-        : selectedCampusFilter !== 'ALL'
-        ? selectedCampusFilter
-        : undefined;
+      const effectiveCampusId =
+        lockGroup && initialCampusId
+          ? initialCampusId
+          : selectedCampusFilter !== 'ALL'
+            ? selectedCampusFilter
+            : undefined;
 
-      const effectiveGroupId = lockGroup && initialGroupId ? initialGroupId : undefined;
+      const effectiveGroupId =
+        lockGroup && initialGroupId ? initialGroupId : undefined;
 
       return dispatch(
         GetVolunteerApplications({
@@ -200,8 +198,9 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
           search: debouncedSearch || undefined,
           churchCampusId: effectiveCampusId,
           ministryGroupConfigId: effectiveGroupId,
-          ministryAreaId: selectedAreaFilter !== 'ALL' ? selectedAreaFilter : undefined,
-        })
+          ministryAreaId:
+            selectedAreaFilter !== 'ALL' ? selectedAreaFilter : undefined,
+        }),
       );
     },
     [
@@ -213,7 +212,7 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
       lockGroup,
       initialCampusId,
       initialGroupId,
-    ]
+    ],
   );
 
   useEffect(() => {
@@ -244,13 +243,20 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
   const handleConfirmApprove = async () => {
     if (!applicationToApprove) return;
     try {
-      await dispatch(ApproveVolunteerApplication(applicationToApprove.id)).unwrap();
-      toast.success(`Postulación aprobada y ${volunteerTerm.toLowerCase()} asignado(a) correctamente`);
+      await dispatch(
+        ApproveVolunteerApplication(applicationToApprove.id),
+      ).unwrap();
+      toast.success(
+        `Postulación aprobada y ${volunteerTerm.toLowerCase()} asignado(a) correctamente`,
+      );
       setApplicationToApprove(null);
       fetchApplications(1);
       onApplicationProcessed?.();
     } catch (err: any) {
-      const msg = typeof err === 'string' ? err : err?.message || 'Error al aprobar la postulación';
+      const msg =
+        typeof err === 'string'
+          ? err
+          : err?.message || 'Error al aprobar la postulación';
       toast.error(msg);
     }
   };
@@ -263,7 +269,7 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
         RejectVolunteerApplication({
           id: applicationToReject.id,
           reason: rejectionReason.trim() || undefined,
-        })
+        }),
       ).unwrap();
       toast.success('Postulación rechazada');
       setApplicationToReject(null);
@@ -271,7 +277,10 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
       fetchApplications(1);
       onApplicationProcessed?.();
     } catch (err: any) {
-      const msg = typeof err === 'string' ? err : err?.message || 'Error al rechazar la postulación';
+      const msg =
+        typeof err === 'string'
+          ? err
+          : err?.message || 'Error al rechazar la postulación';
       toast.error(msg);
     }
   };
@@ -284,7 +293,10 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
    */
   const calculateAge = (birthday?: string | Date): number | null => {
     if (!birthday) return null;
-    const dateStr = typeof birthday === 'string' ? birthday.substring(0, 10) : dayjs(birthday).format('YYYY-MM-DD');
+    const dateStr =
+      typeof birthday === 'string'
+        ? birthday.substring(0, 10)
+        : dayjs(birthday).format('YYYY-MM-DD');
     const birth = dayjs.utc(dateStr);
     if (!birth.isValid()) return null;
     return dayjs().diff(birth, 'year');
@@ -298,8 +310,10 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
         <div className="grid grid-cols-4 gap-1 sm:gap-1.5 w-full">
           {STATUS_TABS.map((tab) => {
             const isSelected = statusFilter === tab.value;
-            const isPendingTab = tab.value === VolunteerApplicationStatus.PENDING;
-            const showCount = isPendingTab && pendingCount > 0 ? pendingCount : undefined;
+            const isPendingTab =
+              tab.value === VolunteerApplicationStatus.PENDING;
+            const showCount =
+              isPendingTab && pendingCount > 0 ? pendingCount : undefined;
 
             return (
               <button
@@ -310,7 +324,7 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                   'w-full py-1.5 px-1 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer text-center shadow-2xs',
                   isSelected
                     ? 'bg-primary text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80',
                 )}
               >
                 <span className="truncate">{tab.label}</span>
@@ -320,7 +334,7 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                       'px-1.5 py-0.2 rounded-full text-[10px] font-extrabold shrink-0',
                       isSelected
                         ? 'bg-white/20 text-white'
-                        : 'bg-amber-200 text-amber-900'
+                        : 'bg-amber-200 text-amber-900',
                     )}
                   >
                     {showCount}
@@ -366,7 +380,10 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
             className="h-10 px-3.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 shadow-2xs transition-all active:scale-95 shrink-0 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             title="Recargar postulaciones"
           >
-            <RotateCcw size={14} className={clsx(loading && 'animate-spin text-primary')} />
+            <RotateCcw
+              size={14}
+              className={clsx(loading && 'animate-spin text-primary')}
+            />
             <span>Actualizar</span>
           </button>
         </div>
@@ -380,7 +397,9 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
           <div className="w-12 h-12 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center mx-auto mb-1">
             <Inbox size={26} />
           </div>
-          <h3 className="text-base font-bold text-slate-800">No hay postulaciones registradas</h3>
+          <h3 className="text-base font-bold text-slate-800">
+            No hay postulaciones registradas
+          </h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
             {statusFilter === VolunteerApplicationStatus.PENDING
               ? 'No tienes postulaciones pendientes por revisar en este momento.'
@@ -393,15 +412,20 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
             const applicantUser = app.user;
             const firstName = applicantUser?.firstName || '';
             const lastName = applicantUser?.lastName || '';
-            const applicantName = capitalizeWords(`${firstName} ${lastName}`.trim()) || 'Postulante';
+            const applicantName =
+              capitalizeWords(`${firstName} ${lastName}`.trim()) ||
+              'Postulante';
             const age = calculateAge(applicantUser?.birthday);
             const isProcessing = actionLoadingId === app.id;
-            const initials = `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase() || 'SV';
+            const initials =
+              `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase() || 'SV';
 
             const phone = applicantUser?.phone;
             const dialCode = applicantUser?.dialCodePhone || '+57';
             const cleanPhone = phone ? phone.replace(/\D/g, '') : '';
-            const fullPhone = cleanPhone ? `${dialCode}${cleanPhone}`.replace('+', '') : '';
+            const fullPhone = cleanPhone
+              ? `${dialCode}${cleanPhone}`.replace('+', '')
+              : '';
 
             return (
               <div
@@ -410,7 +434,7 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                   'bg-white rounded-2xl border shadow-2xs hover:shadow-xs transition-all p-3.5 sm:p-4 space-y-2.5',
                   app.status === VolunteerApplicationStatus.PENDING
                     ? 'border-amber-200/90 bg-amber-50/10'
-                    : 'border-slate-200/80'
+                    : 'border-slate-200/80',
                 )}
               >
                 {/* Header: Avatar, Name + Age/Gender, Postulation Date, Status Badge */}
@@ -422,8 +446,8 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                         app.status === VolunteerApplicationStatus.PENDING
                           ? 'bg-amber-100 text-amber-800 border border-amber-300'
                           : app.status === VolunteerApplicationStatus.APPROVED
-                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200'
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            : 'bg-slate-100 text-slate-600 border border-slate-200',
                       )}
                     >
                       {applicantUser?.photoUrl ? (
@@ -452,19 +476,27 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                       {/* Gender and Top Contact Actions (WhatsApp and Phone) */}
                       <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-400 font-medium mt-1">
                         {applicantUser?.gender && (
-                          <span>{applicantUser.gender === 'F' ? 'Femenino' : 'Masculino'}</span>
+                          <span>
+                            {applicantUser.gender === 'F'
+                              ? 'Femenino'
+                              : 'Masculino'}
+                          </span>
                         )}
 
                         {phone && fullPhone ? (
                           <div className="flex items-center gap-1.5">
-                            {applicantUser?.gender && <span className="text-slate-300">•</span>}
+                            {applicantUser?.gender && (
+                              <span className="text-slate-300">•</span>
+                            )}
                             <a
                               href={`https://wa.me/${fullPhone}?text=${encodeURIComponent(
                                 `¡Hola ${capitalizeWords(firstName)}! Te saluda ${
                                   currentUser?.firstName
-                                    ? capitalizeWords(currentUser.firstName.split(' ')[0])
+                                    ? capitalizeWords(
+                                        currentUser.firstName.split(' ')[0],
+                                      )
                                     : 'el equipo de coordinación'
-                                } respecto a tu postulación como ${volunteerTerm.toLowerCase()}.`
+                                } respecto a tu postulación como ${volunteerTerm.toLowerCase()}.`,
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -484,8 +516,12 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                           </div>
                         ) : (
                           <>
-                            {applicantUser?.gender && <span className="text-slate-300">•</span>}
-                            <span className="italic text-[11px] text-slate-400">Sin teléfono</span>
+                            {applicantUser?.gender && (
+                              <span className="text-slate-300">•</span>
+                            )}
+                            <span className="italic text-[11px] text-slate-400">
+                              Sin teléfono
+                            </span>
                           </>
                         )}
 
@@ -528,25 +564,36 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                 {/* Clear Assignment Details Grid (Sede, Área, Grupo, Rol) */}
                 <div className="bg-slate-50/90 rounded-xl p-2.5 border border-slate-200/70 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Sede</span>
-                    <span className="font-semibold text-slate-800 truncate block mt-0.5" title={app.churchCampus?.name || 'Sede asignada'}>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Sede
+                    </span>
+                    <span
+                      className="font-semibold text-slate-800 truncate block mt-0.5"
+                      title={app.churchCampus?.name || 'Sede asignada'}
+                    >
                       {app.churchCampus?.name || 'Sede asignada'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Área</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Área
+                    </span>
                     <span className="font-semibold text-slate-800 truncate block mt-0.5">
                       {app.ministryArea?.name || 'No aplica'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Grupo</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Grupo
+                    </span>
                     <span className="font-semibold text-slate-800 truncate block mt-0.5">
                       {app.ministryGroupConfig?.name || 'Grupo'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Rol solicitado</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Rol solicitado
+                    </span>
                     <span className="inline-block px-1.5 py-0.2 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 truncate max-w-full mt-0.5">
                       {roleLabelShort[app.requestedRole] || app.requestedRole}
                     </span>
@@ -558,7 +605,10 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                   {/* Left: Fecha de postulación (abajo) */}
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
                     <Calendar size={12} className="text-slate-400 shrink-0" />
-                    <span>Postulado: {formatDateTime(app.createdAt, 'DD MMM YYYY, HH:mm')}</span>
+                    <span>
+                      Postulado:{' '}
+                      {formatDateTime(app.createdAt, 'DD MMM YYYY, HH:mm')}
+                    </span>
                   </div>
 
                   {/* Right: Decision Actions or Reviewed timestamp */}
@@ -588,17 +638,21 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                     </div>
                   )}
 
-                  {app.status !== VolunteerApplicationStatus.PENDING && app.reviewedAt && (
-                    <span className="text-[11px] text-slate-400 font-medium">
-                      Revisado: {formatDateTime(app.reviewedAt, 'DD MMM YYYY, HH:mm')}
-                    </span>
-                  )}
+                  {app.status !== VolunteerApplicationStatus.PENDING &&
+                    app.reviewedAt && (
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        Revisado:{' '}
+                        {formatDateTime(app.reviewedAt, 'DD MMM YYYY, HH:mm')}
+                      </span>
+                    )}
                 </div>
 
                 {/* Admin notes (rejection reason) */}
                 {app.rejectionReason && (
                   <div className="p-2.5 rounded-xl bg-rose-50/80 border border-rose-100 text-xs text-rose-700 space-y-0.5">
-                    <span className="font-bold text-rose-800">Motivo de rechazo: </span>
+                    <span className="font-bold text-rose-800">
+                      Motivo de rechazo:{' '}
+                    </span>
                     {app.rejectionReason}
                   </div>
                 )}
@@ -608,7 +662,10 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
 
           {/* Infinite Scroll Sentinel & Load More Spinner */}
           {!loading && applications.length > 0 && (
-            <div ref={sentinelRef} className="py-4 flex flex-col items-center justify-center">
+            <div
+              ref={sentinelRef}
+              className="py-4 flex flex-col items-center justify-center"
+            >
               {loadingMore && (
                 <div className="flex items-center gap-2 py-2 px-4 bg-white rounded-full border border-gray-100 shadow-2xs text-xs font-semibold text-gray-500">
                   <Loader2 size={16} className="animate-spin text-primary" />
@@ -639,11 +696,18 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
         onOpenChange={(open) => !open && setApplicationToApprove(null)}
         title="Aprobar Postulación"
         description={`¿Estás seguro de aprobar a ${
-          capitalizeWords(applicationToApprove?.user?.firstName) || 'este solicitante'
+          capitalizeWords(applicationToApprove?.user?.firstName) ||
+          'este solicitante'
         } como ${
-          roleLabelShort[applicationToApprove?.requestedRole as VolunteerRole] ||
-          applicationToApprove?.requestedRole
-        } en el área ${applicationToApprove?.ministryArea?.name || ''}? Se creará su asignación de servicio inmediatamente.`}
+          roleLabelShort[
+            applicationToApprove?.requestedRole as VolunteerRole
+          ] || applicationToApprove?.requestedRole
+        } ${
+          applicationToApprove?.requestedRole ===
+          VolunteerRole.GROUP_COORDINATOR
+            ? `en el grupo ${applicationToApprove?.ministryGroupConfig?.name || ''}`
+            : `en el área ${applicationToApprove?.ministryArea?.name || ''}`
+        }? Se creará su asignación de servicio inmediatamente.`}
         confirmText="Aprobar y Asignar"
         cancelText="Cancelar"
         type="info"
@@ -659,15 +723,21 @@ export const VolunteerApplicationsTab: React.FC<VolunteerApplicationsTabProps> =
                 <AlertCircle size={20} />
               </div>
               <div>
-                <h3 className="text-base font-bold text-gray-900">Rechazar Postulación</h3>
+                <h3 className="text-base font-bold text-gray-900">
+                  Rechazar Postulación
+                </h3>
                 <p className="text-xs text-gray-500">
-                  {formatPersonFullName(applicationToReject.user?.firstName, applicationToReject.user?.lastName)}
+                  {formatPersonFullName(
+                    applicationToReject.user?.firstName,
+                    applicationToReject.user?.lastName,
+                  )}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-gray-600">
-              El usuario permanecerá registrado en la base de datos de usuarios, pero no se le asignará rol de servicio en la iglesia.
+              El usuario permanecerá registrado en la base de datos de usuarios,
+              pero no se le asignará rol de servicio en la iglesia.
             </p>
 
             <div className="space-y-1.5">
