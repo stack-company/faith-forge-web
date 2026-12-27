@@ -657,10 +657,15 @@
     "all_campuses": "Todas las {{campuses}}",
     "quick_views": "Vistas rápidas:",
     "tab_all": "Todos",
+    "tab_kids": "Niños",
     "tab_volunteers": "En Servicio / Voluntarios",
     "tab_leaders": "Líderes y Pastores",
     "tab_pending": "Inactivos / Pendientes",
     "tab_without_document": "Sin Documento",
+    "badge_kid": "Niño",
+    "badge_kid_female": "Niña",
+    "no_document": "Sin documento",
+    "no_contact": "Sin contacto",
     "th_user": "USUARIO",
     "th_contact": "DOCUMENTO / CONTACTO",
     "th_roles": "ROLES / ASIGNACIONES",
@@ -769,7 +774,8 @@
       "cheat_sheet": {
         "church_decouple_desc": "Desacopla IDs de miembros de iglesia de los IDs de usuario.",
         "user_sync_desc": "Sincroniza usuarios con documento a miembros de iglesia.",
-        "kid_church_migrate_desc": "Crea y vincula usuarios para registros legacy de niños."
+        "kid_church_migrate_desc": "Crea y vincula usuarios para registros legacy de niños.",
+        "kid_church_sync_members_desc": "Sincroniza los niños existentes (con o sin documento) como miembros activos de su iglesia."
       },
       "form": {
         "microservice_label": "Microservicio Destino",

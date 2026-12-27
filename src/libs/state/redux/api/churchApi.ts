@@ -77,6 +77,7 @@ export interface GetChurchMembersDirectoryArgs {
   filterByLastName?: string;
   filterByNationalId?: string;
   filterByHasNationalId?: boolean;
+  filterByIsKid?: boolean;
 }
 
 export interface GetChurchMembersDirectoryResponse {

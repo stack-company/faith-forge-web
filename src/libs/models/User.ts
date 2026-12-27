@@ -100,6 +100,8 @@ export interface IUser {
   healthSecurityEntity?: string;
   roles: UserRole[];
   createdAt?: string | Date;
+  /** Indicates whether this user has a non-deleted Kid record in the kids ministry. */
+  isKid?: boolean;
 }
 
 export interface IUpdateUser {
@@ -267,7 +269,10 @@ export interface IAssignUserRelationRole {
  * @param {string} lastName - Apellidos del usuario (ej: 'Peña Merlano')
  * @returns {string} Nombre de usuario normalizado en minúsculas (ej: 'jpenam')
  */
-export function generateSuggestedUsername(firstName: string, lastName: string): string {
+export function generateSuggestedUsername(
+  firstName: string,
+  lastName: string,
+): string {
   if (!firstName || !lastName) return '';
 
   const cleanFirst = firstName
@@ -317,7 +322,8 @@ export enum InAppNotificationType {
   GENERAL = 'GENERAL',
 }
 
-export type InAppNotificationTypeValue = InAppNotificationType | `${InAppNotificationType}`;
+export type InAppNotificationTypeValue =
+  InAppNotificationType | `${InAppNotificationType}`;
 
 export interface IInAppNotification {
   id: string;
@@ -389,5 +395,3 @@ export interface ICompleteAccountSetupResponse {
   user: IUser;
   message: string;
 }
-
-

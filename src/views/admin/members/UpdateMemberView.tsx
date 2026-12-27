@@ -265,9 +265,12 @@ const UpdateUserView: React.FC = () => {
       }
 
       // 2. Construct payload with UpdateUserDTO
+      const trimmedNationalId = data.nationalId
+        ? data.nationalId.trim()
+        : undefined;
       const updatePayload: IUpdateUser = {
-        nationalIdType: data.nationalIdType,
-        nationalId: data.nationalId ? data.nationalId.trim() : undefined,
+        nationalIdType: trimmedNationalId ? data.nationalIdType : undefined,
+        nationalId: trimmedNationalId,
         firstName: data.firstName.trim(),
         lastName: data.lastName.trim(),
         dialCodePhone: data.dialCodePhone || '+57',
@@ -446,7 +449,9 @@ const UpdateUserView: React.FC = () => {
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">
                 ID: #{loadedUser?.userCode || loadedUser?.id?.slice(0, 8)} •{' '}
-                {loadedUser?.nationalIdType || 'CC'}: {loadedUser?.nationalId}
+                {loadedUser?.nationalId
+                  ? `${loadedUser.nationalIdType || 'CC'}: ${loadedUser.nationalId}`
+                  : t('directory.no_document')}
               </p>
 
               <div className="flex items-center gap-2 justify-center sm:justify-start mt-3">
@@ -504,7 +509,9 @@ const UpdateUserView: React.FC = () => {
                 label="Número de Documento"
                 placeholder="Número de documento..."
                 {...register('nationalId', {
-                  required: 'El número de documento es obligatorio',
+                  required: loadedUser?.nationalId
+                    ? 'El número de documento es obligatorio'
+                    : false,
                 })}
                 error={errors.nationalId?.message}
               />

@@ -1,18 +1,21 @@
-import React from 'react';
-import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { skipToken } from '@reduxjs/toolkit/query';
-import UserManagementView from './MembersManagementView';
-import CreateUserView from './CreateMemberView';
-import UpdateUserView from './UpdateMemberView';
-import { RegisterVolunteerModal } from '@/views/admin/volunteers/components/RegisterVolunteerModal';
-import { AssignVolunteerDrawer } from '@/views/admin/ministries/components/AssignVolunteerDrawer';
-import { UserRole } from '@/libs/utils/auth';
-import { CapabilityContext, hasCapability } from '@/libs/utils/auth/capabilities';
 import { UserGenderCode, UserIdType, UserState } from '@/libs/models/User';
+import { UserRole } from '@/libs/utils/auth';
+import {
+  CapabilityContext,
+  hasCapability,
+} from '@/libs/utils/auth/capabilities';
+import { AssignVolunteerDrawer } from '@/views/admin/ministries/components/AssignVolunteerDrawer';
+import { RegisterVolunteerModal } from '@/views/admin/volunteers/components/RegisterVolunteerModal';
+import { skipToken } from '@reduxjs/toolkit/query';
+import '@testing-library/jest-dom/vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import React from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { toast } from 'sonner';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import CreateUserView from './CreateMemberView';
+import UserManagementView from './MembersManagementView';
+import UpdateUserView from './UpdateMemberView';
 
 const mockNavigate = vi.fn();
 const mockDispatch = vi.fn();
@@ -25,7 +28,9 @@ const mockCreateChurchMember = vi.fn();
 const mockUpdateChurchMember = vi.fn();
 const mockSearchUserByNationalId = vi.fn();
 const mockRefetch = vi.fn();
-const mockGetActiveTenantChurchId = vi.fn<() => string | undefined>(() => 'church-a');
+const mockGetActiveTenantChurchId = vi.fn<() => string | undefined>(
+  () => 'church-a',
+);
 const stableLazyGetChurchMembers = (args: unknown) => ({
   unwrap: () => mockLazyGetChurchMembers(args),
 });
@@ -40,11 +45,11 @@ const stableSearchUserByNationalId = (args: unknown) => ({
 });
 
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-  };
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>(
+      'react-router-dom',
+    );
+  return { ...actual, useNavigate: () => mockNavigate };
 });
 
 vi.mock('react-i18next', () => ({
@@ -65,7 +70,8 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/libs/state/redux/hooks', () => ({
   useAppDispatch: () => mockDispatch,
-  useAppSelector: (selector: (state: unknown) => unknown) => mockUseAppSelector(selector),
+  useAppSelector: (selector: (state: unknown) => unknown) =>
+    mockUseAppSelector(selector),
 }));
 
 vi.mock('@/libs/hooks/usePermissions', () => ({
@@ -93,9 +99,7 @@ vi.mock('@/libs/hooks/useInfiniteScroll', () => ({
 }));
 
 vi.mock('@/libs/hooks/useBackSwipeGuard', () => ({
-  useBackSwipeGuard: () => ({
-    allowNavigation: vi.fn(),
-  }),
+  useBackSwipeGuard: () => ({ allowNavigation: vi.fn() }),
 }));
 
 vi.mock('@/libs/hooks/useModalBackClose', () => ({
@@ -104,8 +108,10 @@ vi.mock('@/libs/hooks/useModalBackClose', () => ({
 
 vi.mock('@/libs/state/redux/api/churchApi', () => ({
   useGetChurchCampusesQuery: () => ({ data: [] }),
-  useGetChurchMembersDirectoryQuery: (args: unknown, opts?: { skip?: boolean }) =>
-    mockGetChurchMembersDirectory(args, opts),
+  useGetChurchMembersDirectoryQuery: (
+    args: unknown,
+    opts?: { skip?: boolean },
+  ) => mockGetChurchMembersDirectory(args, opts),
   useLazyGetChurchMembersDirectoryQuery: () => [stableLazyGetChurchMembers],
   useCreateChurchMemberMutation: () => [stableCreateChurchMember],
   useUpdateChurchMemberMutation: () => [stableUpdateChurchMember],
@@ -122,11 +128,19 @@ vi.mock('@/libs/utils/tenant', () => ({
 }));
 
 vi.mock('@/components/ui/PullToRefresh', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  default: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 
 vi.mock('@/components/ui/PageHeader', () => ({
-  default: ({ title, rightAction }: { title: string; rightAction?: React.ReactNode }) => (
+  default: ({
+    title,
+    rightAction,
+  }: {
+    title: string;
+    rightAction?: React.ReactNode;
+  }) => (
     <div>
       <h1>{title}</h1>
       {rightAction}
@@ -135,19 +149,33 @@ vi.mock('@/components/ui/PageHeader', () => ({
 }));
 
 vi.mock('@/components/ui/AppModal', () => ({
-  default: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? <div>{children}</div> : null,
+  default: ({
+    open,
+    children,
+  }: {
+    open: boolean;
+    children: React.ReactNode;
+  }) => (open ? <div>{children}</div> : null),
 }));
 
 describe('Church Members RTK Query Migration', () => {
   const defaultState = {
-    authSlice: { token: 'token-123', user: { id: 'admin-1', roles: [UserRole.ADMIN] } },
+    authSlice: {
+      token: 'token-123',
+      user: { id: 'admin-1', roles: [UserRole.ADMIN] },
+    },
     churchCampusSlice: {
       church: { id: 'church-a', name: 'Iglesia A' },
       churchTerminologyOverrides: {},
       ministryTerminologyOverrides: {},
     },
-    userSlice: { current: null, data: [], loading: false, currentPage: 1, totalPages: 1 },
+    userSlice: {
+      current: null,
+      data: [],
+      loading: false,
+      currentPage: 1,
+      totalPages: 1,
+    },
     volunteerSlice: { volunteers: { data: [] } },
     ministrySlice: { ministries: [] },
   };
@@ -160,7 +188,10 @@ describe('Church Members RTK Query Migration', () => {
       isAdmin: true,
       isSuperAdmin: false,
       can: (cap: Parameters<typeof hasCapability>[0]) =>
-        hasCapability(cap, { isAdmin: true, isSuperAdmin: false } as CapabilityContext),
+        hasCapability(cap, {
+          isAdmin: true,
+          isSuperAdmin: false,
+        } as CapabilityContext),
     });
     mockGetChurchMembersDirectory.mockReturnValue({
       data: { data: [], currentPage: 1, totalPages: 1 },
@@ -189,12 +220,7 @@ describe('Church Members RTK Query Migration', () => {
       ],
     });
 
-    render(
-      <RegisterVolunteerModal
-        open={true}
-        onOpenChange={vi.fn()}
-      />,
-    );
+    render(<RegisterVolunteerModal open={true} onOpenChange={vi.fn()} />);
 
     const searchInput = screen.getByPlaceholderText(/nombre|cédula|buscar/i);
     fireEvent.change(searchInput, { target: { value: 'Marta' } });
@@ -245,9 +271,7 @@ describe('Church Members RTK Query Migration', () => {
     await waitFor(
       () => {
         expect(mockLazyGetChurchMembers).toHaveBeenCalledWith(
-          expect.objectContaining({
-            filterByFirstName: 'Pedro',
-          }),
+          expect.objectContaining({ filterByFirstName: 'Pedro' }),
         );
       },
       { timeout: 1500 },
@@ -272,7 +296,10 @@ describe('Church Members RTK Query Migration', () => {
     };
 
     const editState = {
-      authSlice: { token: 'token-123', user: { id: 'admin-1', roles: [UserRole.ADMIN] } },
+      authSlice: {
+        token: 'token-123',
+        user: { id: 'admin-1', roles: [UserRole.ADMIN] },
+      },
       churchCampusSlice: { church: { id: 'church-a', name: 'Iglesia A' } },
       userSlice: { current: member, data: [member], loading: false },
     };
@@ -308,7 +335,10 @@ describe('Church Members RTK Query Migration', () => {
   it('SUPER_ADMIN in global view (no activeChurchId) queries GET /users', () => {
     mockGetActiveTenantChurchId.mockReturnValue(undefined);
     const globalState = {
-      authSlice: { token: 'token-sa', user: { id: 'sa-1', roles: [UserRole.SUPER_ADMIN] } },
+      authSlice: {
+        token: 'token-sa',
+        user: { id: 'sa-1', roles: [UserRole.SUPER_ADMIN] },
+      },
       churchCampusSlice: { church: null },
       userSlice: { data: [], loading: false, currentPage: 1, totalPages: 1 },
     };
@@ -317,7 +347,10 @@ describe('Church Members RTK Query Migration', () => {
       isAdmin: false,
       isSuperAdmin: true,
       can: (cap: Parameters<typeof hasCapability>[0]) =>
-        hasCapability(cap, { isAdmin: false, isSuperAdmin: true } as CapabilityContext),
+        hasCapability(cap, {
+          isAdmin: false,
+          isSuperAdmin: true,
+        } as CapabilityContext),
     });
     mockGetGlobalUsers.mockReturnValue({
       data: {
@@ -345,7 +378,10 @@ describe('Church Members RTK Query Migration', () => {
       </MemoryRouter>,
     );
 
-    expect(mockGetChurchMembersDirectory).toHaveBeenCalledWith(skipToken, undefined);
+    expect(mockGetChurchMembersDirectory).toHaveBeenCalledWith(
+      skipToken,
+      undefined,
+    );
     expect(mockGetGlobalUsers).toHaveBeenCalledWith(
       expect.objectContaining({ page: 1 }),
       expect.objectContaining({ skip: false }),
@@ -375,10 +411,14 @@ describe('Church Members RTK Query Migration', () => {
       </MemoryRouter>,
     );
 
-    const nationalIdInput = screen.getByPlaceholderText('Escribir número de documento...');
+    const nationalIdInput = screen.getByPlaceholderText(
+      'Escribir número de documento...',
+    );
     fireEvent.change(nationalIdInput, { target: { value: '445566' } });
 
-    const linkBtn = await screen.findByRole('button', { name: /users\.link_existing_button/i });
+    const linkBtn = await screen.findByRole('button', {
+      name: /users\.link_existing_button/i,
+    });
     fireEvent.click(linkBtn);
 
     await waitFor(() => {
@@ -422,5 +462,60 @@ describe('Church Members RTK Query Migration', () => {
 
     expect(screen.queryByText('directory.new_user')).not.toBeInTheDocument();
     expect(screen.queryByTitle('directory.edit_user')).not.toBeInTheDocument();
+  });
+
+  it('UpdateUserView allows editing a documentless kid without requiring nationalId', async () => {
+    const documentlessKid = {
+      id: 'kid-edit-1',
+      firstName: 'Lucas',
+      lastName: 'Ramirez Torres',
+      gender: UserGenderCode.MALE,
+      birthday: '2020-04-12',
+      state: UserState.ACTIVE,
+      roles: [UserRole.USER],
+      isKid: true,
+    };
+
+    const editState = {
+      authSlice: {
+        token: 'token-123',
+        user: { id: 'admin-1', roles: [UserRole.ADMIN] },
+      },
+      churchCampusSlice: { church: { id: 'church-a', name: 'Iglesia A' } },
+      userSlice: {
+        current: documentlessKid,
+        data: [documentlessKid],
+        loading: false,
+      },
+    };
+    mockUseAppSelector.mockImplementation((selector) => selector(editState));
+    mockUpdateChurchMember.mockResolvedValue(documentlessKid);
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/admin/users/edit/kid-edit-1']}>
+        <Routes>
+          <Route path="/admin/users/edit/:id" element={<UpdateUserView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const form = container.querySelector('form');
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+
+    await waitFor(() => {
+      expect(mockUpdateChurchMember).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'kid-edit-1',
+          churchId: 'church-a',
+          data: expect.objectContaining({
+            firstName: 'Lucas',
+            lastName: 'Ramirez Torres',
+            nationalId: undefined,
+            nationalIdType: undefined,
+          }),
+        }),
+      );
+    });
   });
 });

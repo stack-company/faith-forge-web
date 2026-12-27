@@ -67,7 +67,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FaWhatsapp } from 'react-icons/fa6';
+import { FaChild, FaChildDress, FaWhatsapp } from 'react-icons/fa6';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AssignUserMinistryModal } from './components/AssignUserMinistryModal';
@@ -452,9 +452,11 @@ const UserDetailView: React.FC = () => {
 
                   <h2 className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
                     ID: #{user.userCode || (user.id ? user.id.slice(0, 8) : '')}{' '}
-                    • {user.nationalIdType || 'CC'}:{' '}
+                    •{' '}
                     <span className="font-bold text-gray-700">
-                      {user.nationalId || 'Sin documento'}
+                      {user.nationalId
+                        ? `${user.nationalIdType || 'CC'}: ${user.nationalId}`
+                        : t('directory.no_document')}
                     </span>
                   </h2>
 
@@ -481,6 +483,31 @@ const UserDetailView: React.FC = () => {
                             ? 'Eliminado'
                             : 'Verificación Pendiente'}
                     </span>
+
+                    {user.isKid && (
+                      <span
+                        className={clsx(
+                          'px-2.5 py-0.5 text-xs font-bold rounded-full border flex items-center gap-1',
+                          user.gender === UserGenderCode.FEMALE ||
+                            (user.gender as string)?.toUpperCase() === 'FEMALE'
+                            ? 'bg-pink-50 text-pink-700 border-pink-200'
+                            : 'bg-sky-50 text-sky-700 border-sky-200',
+                        )}
+                      >
+                        {user.gender === UserGenderCode.FEMALE ||
+                        (user.gender as string)?.toUpperCase() === 'FEMALE' ? (
+                          <FaChildDress size={13} />
+                        ) : (
+                          <FaChild size={13} />
+                        )}
+                        <span>
+                          {user.gender === UserGenderCode.FEMALE ||
+                          (user.gender as string)?.toUpperCase() === 'FEMALE'
+                            ? t('directory.badge_kid_female')
+                            : t('directory.badge_kid')}
+                        </span>
+                      </span>
+                    )}
 
                     <span className="px-2.5 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200 flex items-center gap-1">
                       <ShieldCheck size={13} /> {specialRoles.length}{' '}

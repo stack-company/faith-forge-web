@@ -1,15 +1,24 @@
-import React from 'react';
-import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import UserManagementView from './MembersManagementView';
-import CreateUserView from './CreateMemberView';
 import { AssignUserRoleModal } from '@/components/modal/AssignUserRoleModal';
-import { MINISTRY_ROLE_GROUPS, UserRole } from '@/libs/utils/auth';
-import { CapabilityContext, hasCapability } from '@/libs/utils/auth/capabilities';
-import { UserState, UserIdType, UserGenderCode } from '@/libs/models/User';
 import { APP_ROUTES } from '@/config/routes';
+import { UserGenderCode, UserIdType, UserState } from '@/libs/models/User';
+import { MINISTRY_ROLE_GROUPS, UserRole } from '@/libs/utils/auth';
+import {
+  CapabilityContext,
+  hasCapability,
+} from '@/libs/utils/auth/capabilities';
+import '@testing-library/jest-dom/vitest';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import CreateUserView from './CreateMemberView';
+import UserManagementView from './MembersManagementView';
 
 const mockNavigate = vi.fn();
 const mockDispatch = vi.fn();
@@ -23,11 +32,11 @@ const mockCheckChurchMember = vi.fn();
 const mockRefetch = vi.fn();
 
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-  };
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>(
+      'react-router-dom',
+    );
+  return { ...actual, useNavigate: () => mockNavigate };
 });
 
 vi.mock('react-i18next', () => ({
@@ -38,15 +47,13 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('sonner', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
+  toast: { success: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock('@/libs/state/redux/hooks', () => ({
   useAppDispatch: () => mockDispatch,
-  useAppSelector: (selector: (state: unknown) => unknown) => mockUseAppSelector(selector),
+  useAppSelector: (selector: (state: unknown) => unknown) =>
+    mockUseAppSelector(selector),
 }));
 
 vi.mock('@/libs/hooks/usePermissions', () => ({
@@ -73,9 +80,7 @@ vi.mock('@/libs/hooks/useInfiniteScroll', () => ({
 }));
 
 vi.mock('@/libs/hooks/useBackSwipeGuard', () => ({
-  useBackSwipeGuard: () => ({
-    allowNavigation: vi.fn(),
-  }),
+  useBackSwipeGuard: () => ({ allowNavigation: vi.fn() }),
 }));
 
 vi.mock('@/libs/hooks/useModalBackClose', () => ({
@@ -84,7 +89,8 @@ vi.mock('@/libs/hooks/useModalBackClose', () => ({
 
 vi.mock('@/libs/state/redux/api/churchApi', () => ({
   useGetChurchCampusesQuery: () => ({ data: [] }),
-  useGetChurchMembersDirectoryQuery: (args: unknown) => mockGetChurchMembersDirectory(args),
+  useGetChurchMembersDirectoryQuery: (args: unknown) =>
+    mockGetChurchMembersDirectory(args),
   useLazyGetChurchMembersDirectoryQuery: () => [
     (args: unknown) => ({ unwrap: () => mockCheckChurchMember(args) }),
   ],
@@ -102,7 +108,9 @@ vi.mock('@/libs/state/redux/api/userApi', () => ({
 }));
 
 vi.mock('@/components/ui/PullToRefresh', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  default: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 
 vi.mock('@/components/ui/PageHeader', () => ({
@@ -122,7 +130,10 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
       isAdmin: true,
       isSuperAdmin: false,
       can: (cap: Parameters<typeof hasCapability>[0]) =>
-        hasCapability(cap, { isAdmin: true, isSuperAdmin: false } as CapabilityContext),
+        hasCapability(cap, {
+          isAdmin: true,
+          isSuperAdmin: false,
+        } as CapabilityContext),
     });
     mockGetGlobalUsers.mockReturnValue({
       data: undefined,
@@ -156,16 +167,18 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
       },
     ];
 
-    mockGetChurchMembersDirectory.mockImplementation((args: { churchId?: string }) => ({
-      data: {
-        data: args?.churchId === 'church-b' ? churchBMembers : churchAMembers,
-        currentPage: 1,
-        totalPages: 1,
-      },
-      isLoading: false,
-      isFetching: false,
-      refetch: mockRefetch,
-    }));
+    mockGetChurchMembersDirectory.mockImplementation(
+      (args: { churchId?: string }) => ({
+        data: {
+          data: args?.churchId === 'church-b' ? churchBMembers : churchAMembers,
+          currentPage: 1,
+          totalPages: 1,
+        },
+        isLoading: false,
+        isFetching: false,
+        refetch: mockRefetch,
+      }),
+    );
 
     const { rerender } = render(
       <MemoryRouter>
@@ -212,7 +225,11 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
     };
 
     mockSearchUserByNationalId.mockResolvedValue(existingPlatformUser);
-    mockCheckChurchMember.mockResolvedValue({ data: [], currentPage: 1, totalPages: 1 });
+    mockCheckChurchMember.mockResolvedValue({
+      data: [],
+      currentPage: 1,
+      totalPages: 1,
+    });
     mockCreateChurchMember.mockResolvedValue(existingPlatformUser);
 
     render(
@@ -221,7 +238,9 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
       </MemoryRouter>,
     );
 
-    const docInput = screen.getByPlaceholderText('Escribir número de documento...');
+    const docInput = screen.getByPlaceholderText(
+      'Escribir número de documento...',
+    );
     await act(async () => {
       fireEvent.change(docInput, { target: { value: '10203040' } });
       await new Promise((r) => setTimeout(r, 550));
@@ -231,7 +250,9 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
       expect(screen.getByText('users.existing_user_title')).toBeInTheDocument();
     });
 
-    const linkBtn = screen.getByRole('button', { name: /users\.link_existing_button/i });
+    const linkBtn = screen.getByRole('button', {
+      name: /users\.link_existing_button/i,
+    });
     await act(async () => {
       fireEvent.click(linkBtn);
     });
@@ -247,7 +268,9 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
           }),
         }),
       );
-      expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.admin.userDetail('user-ext-1'));
+      expect(mockNavigate).toHaveBeenCalledWith(
+        APP_ROUTES.admin.userDetail('user-ext-1'),
+      );
     });
   });
 
@@ -276,19 +299,27 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
       </MemoryRouter>,
     );
 
-    const docInput = screen.getByPlaceholderText('Escribir número de documento...');
+    const docInput = screen.getByPlaceholderText(
+      'Escribir número de documento...',
+    );
     await act(async () => {
       fireEvent.change(docInput, { target: { value: '99887766' } });
       await new Promise((r) => setTimeout(r, 550));
     });
 
     await waitFor(() => {
-      expect(screen.getByText('users.already_member_title')).toBeInTheDocument();
+      expect(
+        screen.getByText('users.already_member_title'),
+      ).toBeInTheDocument();
     });
 
-    const profileBtn = screen.getByRole('button', { name: /users\.view_profile/i });
+    const profileBtn = screen.getByRole('button', {
+      name: /users\.view_profile/i,
+    });
     fireEvent.click(profileBtn);
-    expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.admin.userDetail('user-mem-1'));
+    expect(mockNavigate).toHaveBeenCalledWith(
+      APP_ROUTES.admin.userDetail('user-mem-1'),
+    );
 
     const submitBtn = screen.getByRole('button', { name: /Guardar Usuario/i });
     expect(submitBtn).toBeDisabled();
@@ -298,7 +329,9 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
     const allGroupRoles = MINISTRY_ROLE_GROUPS.flatMap((g) => g.roles);
     expect(allGroupRoles).not.toContain(UserRole.ADMIN);
     expect(allGroupRoles).not.toContain(UserRole.STAFF);
-    expect(MINISTRY_ROLE_GROUPS.find((g) => g.id === 'ADMINISTRATION')).toBeUndefined();
+    expect(
+      MINISTRY_ROLE_GROUPS.find((g) => g.id === 'ADMINISTRATION'),
+    ).toBeUndefined();
 
     expect(
       hasCapability('users:assign-global-roles', {
@@ -317,11 +350,99 @@ describe('User Directory Isolation, Church Member Linking & Global Role Removal'
       <AssignUserRoleModal
         open={true}
         onClose={vi.fn()}
-        user={{ id: 'u-1', firstName: 'Test', lastName: 'User', roles: [UserRole.USER] }}
+        user={{
+          id: 'u-1',
+          firstName: 'Test',
+          lastName: 'User',
+          roles: [UserRole.USER],
+        }}
       />,
     );
 
-    expect(screen.queryByText(/Administración General/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /Administrador General/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Administración General/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Administrador General/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows documentless kids in the default All tab with kid badge and switches Kids and Without Document filters', () => {
+    const directoryMembers = [
+      {
+        id: 'kid-1',
+        firstName: 'Sofia',
+        lastName: 'Morales',
+        gender: UserGenderCode.FEMALE,
+        state: UserState.ACTIVE,
+        roles: [UserRole.USER],
+        isKid: true,
+      },
+      {
+        id: 'adult-1',
+        firstName: 'Mateo',
+        lastName: 'Diaz',
+        nationalId: '123456',
+        nationalIdType: UserIdType.CC,
+        gender: UserGenderCode.MALE,
+        state: UserState.ACTIVE,
+        roles: [UserRole.USER],
+        isKid: false,
+      },
+    ];
+
+    mockGetChurchMembersDirectory.mockReturnValue({
+      data: { data: directoryMembers, currentPage: 1, totalPages: 1 },
+      isLoading: false,
+      isFetching: false,
+      refetch: mockRefetch,
+    });
+
+    render(
+      <MemoryRouter>
+        <UserManagementView />
+      </MemoryRouter>,
+    );
+
+    expect(mockGetChurchMembersDirectory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        churchId: 'church-a',
+        page: 1,
+        filterByHasNationalId: undefined,
+        filterByIsKid: undefined,
+      }),
+    );
+    expect(screen.getAllByText('Sofia Morales').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('directory.badge_kid_female').length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('directory.no_document').length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText(/CC:\s*Sin documento/i)).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /directory\.tab_kids/i }),
+    );
+    expect(mockGetChurchMembersDirectory).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        churchId: 'church-a',
+        page: 1,
+        filterByIsKid: true,
+        filterByHasNationalId: undefined,
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /directory\.tab_without_document/i }),
+    );
+    expect(mockGetChurchMembersDirectory).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        churchId: 'church-a',
+        page: 1,
+        filterByHasNationalId: false,
+        filterByIsKid: undefined,
+      }),
+    );
   });
 });

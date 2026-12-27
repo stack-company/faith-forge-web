@@ -1,50 +1,73 @@
-import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { skipToken } from '@reduxjs/toolkit/query';
-import {
-  Loader2,
-  UserPlus,
-  Users,
-  Award,
-  Star,
-  Download,
-  Eye,
-  Pencil,
-  ChevronDown,
-  ChevronRight,
-  Sparkles,
-  Building2,
-  Check,
-} from 'lucide-react';
-import clsx from 'clsx';
-import dayjs from 'dayjs';
-import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import PullToRefresh from '@/components/ui/PullToRefresh';
-import PageHeader from '@/components/ui/PageHeader';
 import { CellListSkeleton } from '@/components/ui/DetailSkeleton';
 import EndOfListFunnyBadge from '@/components/ui/EndOfListFunnyBadge';
-import { useAppDispatch, useAppSelector } from '@/libs/state/redux/hooks';
-import { updateCurrentUser } from '@/libs/state/redux/slices/user/users.slice';
+import Input from '@/components/ui/Input';
+import PageHeader from '@/components/ui/PageHeader';
+import PullToRefresh from '@/components/ui/PullToRefresh';
+import { APP_ROUTES } from '@/config/routes';
+import { PAGINATION_REGISTRATION_LIMIT } from '@/libs/common-types/constants';
+import { useSearchScroll } from '@/libs/context/SearchScrollContext';
+import { useInfiniteScroll } from '@/libs/hooks/useInfiniteScroll';
+import { usePermissions } from '@/libs/hooks/usePermissions';
+import { useChurchTerm } from '@/libs/hooks/useTerm';
+import { IUser, UserGenderCode, UserState } from '@/libs/models';
 import {
   useGetChurchCampusesQuery,
   useGetChurchMembersDirectoryQuery,
 } from '@/libs/state/redux/api/churchApi';
 import { useGetGlobalUsersQuery } from '@/libs/state/redux/api/userApi';
-import { usePermissions } from '@/libs/hooks/usePermissions';
-import { APP_ROUTES } from '@/config/routes';
-import { PAGINATION_REGISTRATION_LIMIT } from '@/libs/common-types/constants';
-import { capitalizeWords, parseEntitySearchParams } from '@/libs/utils/text';
-import { getActiveTenantChurchId } from '@/libs/utils/tenant';
+import { useAppDispatch, useAppSelector } from '@/libs/state/redux/hooks';
+import { updateCurrentUser } from '@/libs/state/redux/slices/user/users.slice';
+import {
+  ALL_SYSTEM_ROLES_METADATA,
+  AppRole,
+  UserRole,
+} from '@/libs/utils/auth';
 import { formatPhoneDisplay } from '@/libs/utils/phone';
-import { IUser, UserState } from '@/libs/models';
-import { UserRole, ALL_SYSTEM_ROLES_METADATA, AppRole } from '@/libs/utils/auth';
-import { useSearchScroll } from '@/libs/context/SearchScrollContext';
-import { useInfiniteScroll } from '@/libs/hooks/useInfiniteScroll';
-import { useChurchTerm } from '@/libs/hooks/useTerm';
+import { getActiveTenantChurchId } from '@/libs/utils/tenant';
+import { capitalizeWords, parseEntitySearchParams } from '@/libs/utils/text';
+import { skipToken } from '@reduxjs/toolkit/query';
+import clsx from 'clsx';
+import dayjs from 'dayjs';
+import {
+  Award,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Eye,
+  Loader2,
+  Pencil,
+  Star,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+import { FaChild, FaChildDress } from 'react-icons/fa6';
+import { useNavigate } from 'react-router-dom';
 
-type QuickFilterType = 'all' | 'volunteers' | 'leaders' | 'pending' | 'without_document';
+type QuickFilterType =
+  'all' | 'kids' | 'volunteers' | 'leaders' | 'pending' | 'without_document';
+
+/**
+ * Checks whether a user's gender corresponds to female.
+ *
+ * @param {UserGenderCode | string} [gender] - Gender code or label.
+ * @returns {boolean} True when female.
+ */
+function isFemaleGender(gender?: UserGenderCode | string): boolean {
+  return (
+    gender === UserGenderCode.FEMALE ||
+    String(gender || '').toUpperCase() === 'FEMALE'
+  );
+}
 
 interface AvatarPalette {
   bg: string;
@@ -56,7 +79,11 @@ const AVATAR_PALETTES: AvatarPalette[] = [
   { bg: 'bg-pink-100', text: 'text-pink-700', border: 'border-pink-200' },
   { bg: 'bg-amber-100', text: 'text-amber-800', border: 'border-amber-200' },
   { bg: 'bg-purple-100', text: 'text-purple-700', border: 'border-purple-200' },
-  { bg: 'bg-emerald-100', text: 'text-emerald-700', border: 'border-emerald-200' },
+  {
+    bg: 'bg-emerald-100',
+    text: 'text-emerald-700',
+    border: 'border-emerald-200',
+  },
   { bg: 'bg-sky-100', text: 'text-sky-700', border: 'border-sky-200' },
   { bg: 'bg-rose-100', text: 'text-rose-700', border: 'border-rose-200' },
   { bg: 'bg-teal-100', text: 'text-teal-700', border: 'border-teal-200' },
@@ -202,7 +229,9 @@ const UserManagementView: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilterType>('all');
   const [selectedCampusId, setSelectedCampusId] = useState<string>('all');
-  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(
+    new Set(),
+  );
 
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -247,7 +276,9 @@ const UserManagementView: React.FC = () => {
   const [page, setPage] = useState(1);
   const [users, setUsers] = useState<IUser[]>([]);
 
-  const hasNationalIdFilter = quickFilter === 'without_document' ? false : true;
+  const hasNationalIdFilter =
+    quickFilter === 'without_document' ? false : undefined;
+  const isKidFilter = quickFilter === 'kids' ? true : undefined;
 
   // Debounce search text
   useEffect(() => {
@@ -278,7 +309,7 @@ const UserManagementView: React.FC = () => {
     setPage(1);
     setUsers([]);
     setSelectedUserIds(new Set());
-  }, [activeChurchId, debouncedSearchText, hasNationalIdFilter]);
+  }, [activeChurchId, debouncedSearchText, hasNationalIdFilter, isKidFilter]);
 
   const searchFilters = useMemo(
     () => parseEntitySearchParams(debouncedSearchText),
@@ -300,6 +331,7 @@ const UserManagementView: React.FC = () => {
           filterByLastName: searchFilters.filterByLastName,
           filterByNationalId: searchFilters.numericId,
           filterByHasNationalId: hasNationalIdFilter,
+          filterByIsKid: isKidFilter,
         }
       : skipToken,
   );
@@ -317,6 +349,7 @@ const UserManagementView: React.FC = () => {
       filterByLastName: searchFilters.filterByLastName,
       filterByNationalId: searchFilters.numericId,
       filterByHasNationalId: hasNationalIdFilter,
+      filterByIsKid: isKidFilter,
     },
     { skip: Boolean(activeChurchId) || !canManagePlatform },
   );
@@ -375,9 +408,7 @@ const UserManagementView: React.FC = () => {
    * Loads the next page of users for infinite scroll.
    */
   const handleLoadMore = useCallback(async () => {
-    if (!isFetching && currentPage < totalPages) {
-      setPage((prev) => prev + 1);
-    }
+    if (!isFetching && currentPage < totalPages) setPage((prev) => prev + 1);
   }, [isFetching, currentPage, totalPages]);
 
   const { sentinelRef, loadingMore, triggerLoadMore } = useInfiniteScroll({
@@ -391,9 +422,11 @@ const UserManagementView: React.FC = () => {
   // Calculate filtered users based on selected quick view
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
+      if (quickFilter === 'kids') return Boolean(user.isKid);
       if (quickFilter === 'volunteers') return isUserVolunteer(user);
       if (quickFilter === 'leaders') return isUserLeader(user);
       if (quickFilter === 'pending') return user.state !== UserState.ACTIVE;
+      if (quickFilter === 'without_document') return !user.nationalId;
       return true;
     });
   }, [users, quickFilter]);
@@ -405,9 +438,12 @@ const UserManagementView: React.FC = () => {
     const leaders = users.filter(isUserLeader).length;
     const pending = users.filter((u) => u.state !== UserState.ACTIVE).length;
 
-    const totalEstimated = totalPages > 1 ? Math.max(totalLoaded, totalPages * 25) : totalLoaded;
-    const volunteerPct = totalLoaded > 0 ? ((volunteers / totalLoaded) * 100).toFixed(1) : '0.0';
-    const leaderPct = totalLoaded > 0 ? ((leaders / totalLoaded) * 100).toFixed(1) : '0.0';
+    const totalEstimated =
+      totalPages > 1 ? Math.max(totalLoaded, totalPages * 25) : totalLoaded;
+    const volunteerPct =
+      totalLoaded > 0 ? ((volunteers / totalLoaded) * 100).toFixed(1) : '0.0';
+    const leaderPct =
+      totalLoaded > 0 ? ((leaders / totalLoaded) * 100).toFixed(1) : '0.0';
 
     return {
       totalEstimated,
@@ -422,7 +458,8 @@ const UserManagementView: React.FC = () => {
 
   // Bulk selection handlers
   const allFilteredSelected =
-    filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.has(u.id));
+    filteredUsers.length > 0 &&
+    filteredUsers.every((u) => selectedUserIds.has(u.id));
 
   const toggleSelectAll = () => {
     if (allFilteredSelected) {
@@ -460,24 +497,39 @@ const UserManagementView: React.FC = () => {
       'Roles',
     ];
 
-    const rows = filteredUsers.map((u) => [
-      u.userCode || u.id,
-      `"${(u.firstName || '').replace(/"/g, '""')}"`,
-      `"${(u.lastName || '').replace(/"/g, '""')}"`,
-      u.nationalIdType || 'CC',
-      `"${u.nationalId || ''}"`,
-      `"${u.phone || ''}"`,
-      `"${u.email || ''}"`,
-      u.state || 'ACTIVE',
-      `"${(u.roles || []).join(', ')}"`,
-    ]);
+    const rows = filteredUsers.map((u) => {
+      const rolesList: string[] = [...(u.roles || [])];
+      if (u.isKid) {
+        rolesList.push(
+          isFemaleGender(u.gender)
+            ? t('directory.badge_kid_female')
+            : t('directory.badge_kid'),
+        );
+      }
+      return [
+        u.userCode || u.id,
+        `"${(u.firstName || '').replace(/"/g, '""')}"`,
+        `"${(u.lastName || '').replace(/"/g, '""')}"`,
+        u.nationalId ? u.nationalIdType || 'CC' : '',
+        `"${u.nationalId || ''}"`,
+        `"${u.phone || ''}"`,
+        `"${u.email || ''}"`,
+        u.state || 'ACTIVE',
+        `"${rolesList.join(', ')}"`,
+      ];
+    });
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csvContent =
+      '\uFEFF' +
+      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `directorio_usuarios_${dayjs().format('YYYYMMDD_HHmm')}.csv`);
+    link.setAttribute(
+      'download',
+      `directorio_usuarios_${dayjs().format('YYYYMMDD_HHmm')}.csv`,
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -513,7 +565,9 @@ const UserManagementView: React.FC = () => {
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
                 {t('directory.badge')}
               </span>
-              <span className="text-xs text-gray-400 font-medium hidden sm:inline">•</span>
+              <span className="text-xs text-gray-400 font-medium hidden sm:inline">
+                •
+              </span>
               <span className="text-xs text-gray-400 font-medium hidden sm:inline">
                 {t('directory.synchronized')}
               </span>
@@ -569,7 +623,9 @@ const UserManagementView: React.FC = () => {
                   {stats.totalEstimated.toLocaleString()}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 mt-1">{t('directory.kpi_total_sub')}</p>
+              <p className="text-xs text-gray-500 mt-1">
+                {t('directory.kpi_total_sub')}
+              </p>
             </div>
           </div>
 
@@ -592,7 +648,9 @@ const UserManagementView: React.FC = () => {
                   {stats.volunteerPct}% {t('directory.of_total')}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 mt-1">{t('directory.kpi_volunteers_sub')}</p>
+              <p className="text-xs text-gray-500 mt-1">
+                {t('directory.kpi_volunteers_sub')}
+              </p>
             </div>
           </div>
 
@@ -615,7 +673,9 @@ const UserManagementView: React.FC = () => {
                   {stats.leaderPct}% {t('directory.of_total')}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 mt-1">{t('directory.kpi_leaders_sub')}</p>
+              <p className="text-xs text-gray-500 mt-1">
+                {t('directory.kpi_leaders_sub')}
+              </p>
             </div>
           </div>
         </div>
@@ -686,18 +746,39 @@ const UserManagementView: React.FC = () => {
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all shrink-0 cursor-pointer',
                 quickFilter === 'all'
                   ? 'bg-slate-900 text-white font-bold shadow-xs'
-                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60'
+                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60',
               )}
             >
               <span>{t('directory.tab_all')}</span>
               <span
                 className={clsx(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-bold',
-                  quickFilter === 'all' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                  quickFilter === 'all'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-gray-200 text-gray-700',
                 )}
               >
                 {stats.totalLoaded}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setQuickFilter('kids')}
+              className={clsx(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all shrink-0 cursor-pointer',
+                quickFilter === 'kids'
+                  ? 'bg-slate-900 text-white font-bold shadow-xs'
+                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60',
+              )}
+            >
+              <FaChild size={12} />
+              <span>{t('directory.tab_kids')}</span>
+              {quickFilter === 'kids' && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/20 text-white">
+                  {stats.totalLoaded}
+                </span>
+              )}
             </button>
 
             <button
@@ -707,7 +788,7 @@ const UserManagementView: React.FC = () => {
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all shrink-0 cursor-pointer',
                 quickFilter === 'volunteers'
                   ? 'bg-slate-900 text-white font-bold shadow-xs'
-                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60'
+                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60',
               )}
             >
               <span>{t('directory.tab_volunteers')}</span>
@@ -716,7 +797,7 @@ const UserManagementView: React.FC = () => {
                   'px-1.5 py-0.2 rounded-full text-[10px] font-bold',
                   quickFilter === 'volunteers'
                     ? 'bg-white/20 text-white'
-                    : 'bg-gray-200 text-gray-700'
+                    : 'bg-gray-200 text-gray-700',
                 )}
               >
                 {stats.volunteers}
@@ -730,14 +811,16 @@ const UserManagementView: React.FC = () => {
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all shrink-0 cursor-pointer',
                 quickFilter === 'leaders'
                   ? 'bg-slate-900 text-white font-bold shadow-xs'
-                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60'
+                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60',
               )}
             >
               <span>{t('directory.tab_leaders')}</span>
               <span
                 className={clsx(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-bold',
-                  quickFilter === 'leaders' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                  quickFilter === 'leaders'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-gray-200 text-gray-700',
                 )}
               >
                 {stats.leaders}
@@ -751,14 +834,16 @@ const UserManagementView: React.FC = () => {
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all shrink-0 cursor-pointer',
                 quickFilter === 'pending'
                   ? 'bg-slate-900 text-white font-bold shadow-xs'
-                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60'
+                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60',
               )}
             >
               <span>{t('directory.tab_pending')}</span>
               <span
                 className={clsx(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-bold',
-                  quickFilter === 'pending' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                  quickFilter === 'pending'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-gray-200 text-gray-700',
                 )}
               >
                 {stats.pending}
@@ -772,7 +857,7 @@ const UserManagementView: React.FC = () => {
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all shrink-0 cursor-pointer',
                 quickFilter === 'without_document'
                   ? 'bg-slate-900 text-white font-bold shadow-xs'
-                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60'
+                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium border border-gray-200/60',
               )}
             >
               <span>{t('directory.tab_without_document')}</span>
@@ -786,7 +871,11 @@ const UserManagementView: React.FC = () => {
         </div>
 
         {/* User List Content */}
-        <PullToRefresh onRefresh={handleRefreshUsers} disabled={loading} className="w-full flex-1 flex flex-col">
+        <PullToRefresh
+          onRefresh={handleRefreshUsers}
+          disabled={loading}
+          className="w-full flex-1 flex flex-col"
+        >
           <div className="flex flex-col gap-3 w-full flex-1">
             {loading && <CellListSkeleton count={6} />}
 
@@ -834,9 +923,13 @@ const UserManagementView: React.FC = () => {
                         />
                       </th>
                       <th className="py-3.5 px-3">{t('directory.th_user')}</th>
-                      <th className="py-3.5 px-3">{t('directory.th_contact')}</th>
+                      <th className="py-3.5 px-3">
+                        {t('directory.th_contact')}
+                      </th>
                       <th className="py-3.5 px-3">{t('directory.th_roles')}</th>
-                      <th className="py-3.5 px-3">{t('directory.th_status')}</th>
+                      <th className="py-3.5 px-3">
+                        {t('directory.th_status')}
+                      </th>
                       <th className="py-3.5 pr-4 pl-3 text-right">
                         {t('directory.th_actions')}
                       </th>
@@ -844,7 +937,9 @@ const UserManagementView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {filteredUsers.map((user) => {
-                      const fullName = capitalizeWords(`${user.firstName} ${user.lastName}`);
+                      const fullName = capitalizeWords(
+                        `${user.firstName} ${user.lastName}`,
+                      );
                       const palette = getAvatarPalette(fullName);
                       const isSelected = selectedUserIds.has(user.id);
 
@@ -857,7 +952,7 @@ const UserManagementView: React.FC = () => {
                           .join('') || '?';
 
                       const userRoles = (user.roles || []).filter(
-                        (r) => r !== UserRole.USER && (r as string) !== 'USER'
+                        (r) => r !== UserRole.USER && (r as string) !== 'USER',
                       );
 
                       return (
@@ -865,7 +960,7 @@ const UserManagementView: React.FC = () => {
                           key={user.id}
                           className={clsx(
                             'hover:bg-slate-50/70 transition-colors group',
-                            isSelected && 'bg-indigo-50/30'
+                            isSelected && 'bg-indigo-50/30',
                           )}
                         >
                           {/* Checkbox */}
@@ -895,7 +990,7 @@ const UserManagementView: React.FC = () => {
                                       'w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs select-none border',
                                       palette.bg,
                                       palette.text,
-                                      palette.border
+                                      palette.border,
                                     )}
                                   >
                                     {initials}
@@ -907,9 +1002,9 @@ const UserManagementView: React.FC = () => {
                                     user.state === UserState.ACTIVE
                                       ? 'bg-emerald-500'
                                       : user.state === UserState.DISABLE ||
-                                        user.state === UserState.INACTIVE
-                                      ? 'bg-rose-500'
-                                      : 'bg-amber-500'
+                                          user.state === UserState.INACTIVE
+                                        ? 'bg-rose-500'
+                                        : 'bg-amber-500',
                                   )}
                                 />
                               </div>
@@ -919,7 +1014,9 @@ const UserManagementView: React.FC = () => {
                                   type="button"
                                   onClick={() => {
                                     dispatch(updateCurrentUser(user));
-                                    navigate(APP_ROUTES.admin.userDetail(user.id));
+                                    navigate(
+                                      APP_ROUTES.admin.userDetail(user.id),
+                                    );
                                   }}
                                   className="text-sm font-bold text-gray-900 hover:text-primary transition-colors text-left truncate block cursor-pointer"
                                 >
@@ -936,12 +1033,17 @@ const UserManagementView: React.FC = () => {
                           <td className="py-3 px-3">
                             <div className="text-xs text-gray-700">
                               <div className="font-semibold text-gray-900">
-                                {user.nationalIdType || 'CC'}: {user.nationalId || 'Sin documento'}
+                                {user.nationalId
+                                  ? `${user.nationalIdType || 'CC'}: ${user.nationalId}`
+                                  : t('directory.no_document')}
                               </div>
                               <div className="text-gray-500 text-[11px] mt-0.5">
                                 {user.phone
-                                  ? formatPhoneDisplay(user.phone, user.dialCodePhone)
-                                  : user.email || 'Sin contacto'}
+                                  ? formatPhoneDisplay(
+                                      user.phone,
+                                      user.dialCodePhone,
+                                    )
+                                  : user.email || t('directory.no_contact')}
                               </div>
                             </div>
                           </td>
@@ -949,7 +1051,29 @@ const UserManagementView: React.FC = () => {
                           {/* Roles / Asignaciones */}
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-1.5 flex-wrap max-w-xs">
-                              {userRoles.length === 0 && (
+                              {user.isKid && (
+                                <span
+                                  className={clsx(
+                                    'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
+                                    isFemaleGender(user.gender)
+                                      ? 'bg-pink-50 text-pink-700 border-pink-200/80'
+                                      : 'bg-sky-50 text-sky-700 border-sky-200/80',
+                                  )}
+                                >
+                                  {isFemaleGender(user.gender) ? (
+                                    <FaChildDress size={11} />
+                                  ) : (
+                                    <FaChild size={11} />
+                                  )}
+                                  <span>
+                                    {isFemaleGender(user.gender)
+                                      ? t('directory.badge_kid_female')
+                                      : t('directory.badge_kid')}
+                                  </span>
+                                </span>
+                              )}
+
+                              {userRoles.length === 0 && !user.isKid && (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-50 text-slate-600 border border-slate-200/80">
                                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                                   <span>{t('directory.general_member')}</span>
@@ -957,7 +1081,8 @@ const UserManagementView: React.FC = () => {
                               )}
 
                               {userRoles.slice(0, 2).map((role) => {
-                                const meta = ALL_SYSTEM_ROLES_METADATA[role as AppRole];
+                                const meta =
+                                  ALL_SYSTEM_ROLES_METADATA[role as AppRole];
                                 const label = meta?.name || role;
                                 const style = getRoleBadgeStyle(role);
                                 return (
@@ -967,10 +1092,15 @@ const UserManagementView: React.FC = () => {
                                       'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
                                       style.bg,
                                       style.text,
-                                      style.border
+                                      style.border,
                                     )}
                                   >
-                                    <span className={clsx('w-1.5 h-1.5 rounded-full', style.dot)} />
+                                    <span
+                                      className={clsx(
+                                        'w-1.5 h-1.5 rounded-full',
+                                        style.dot,
+                                      )}
+                                    />
                                     <span>{label}</span>
                                   </span>
                                 );
@@ -994,9 +1124,9 @@ const UserManagementView: React.FC = () => {
                                     user.state === UserState.ACTIVE
                                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                       : user.state === UserState.DISABLE ||
-                                        user.state === UserState.INACTIVE
-                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                                          user.state === UserState.INACTIVE
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-amber-50 text-amber-700 border-amber-200',
                                   )}
                                 >
                                   <span
@@ -1005,25 +1135,27 @@ const UserManagementView: React.FC = () => {
                                       user.state === UserState.ACTIVE
                                         ? 'bg-emerald-500'
                                         : user.state === UserState.DISABLE ||
-                                          user.state === UserState.INACTIVE
-                                        ? 'bg-rose-500'
-                                        : 'bg-amber-500'
+                                            user.state === UserState.INACTIVE
+                                          ? 'bg-rose-500'
+                                          : 'bg-amber-500',
                                     )}
                                   />
                                   <span>
                                     {user.state === UserState.ACTIVE
                                       ? t('directory.state_active')
                                       : user.state === UserState.DISABLE ||
-                                        user.state === UserState.INACTIVE
-                                      ? t('directory.state_inactive')
-                                      : t('directory.state_pending')}
+                                          user.state === UserState.INACTIVE
+                                        ? t('directory.state_inactive')
+                                        : t('directory.state_pending')}
                                   </span>
                                 </span>
                               </div>
                               <span className="text-[10px] text-gray-400 mt-0.5">
                                 {user.createdAt
                                   ? t('directory.member_since', {
-                                      year: dayjs(user.createdAt).format('YYYY'),
+                                      year: dayjs(user.createdAt).format(
+                                        'YYYY',
+                                      ),
                                     })
                                   : t('directory.active_account')}
                               </span>
@@ -1038,7 +1170,9 @@ const UserManagementView: React.FC = () => {
                                 title={t('directory.view_details')}
                                 onClick={() => {
                                   dispatch(updateCurrentUser(user));
-                                  navigate(APP_ROUTES.admin.userDetail(user.id));
+                                  navigate(
+                                    APP_ROUTES.admin.userDetail(user.id),
+                                  );
                                 }}
                                 className="w-8 h-8 rounded-xl bg-gray-50 hover:bg-indigo-50 text-gray-500 hover:text-indigo-600 flex items-center justify-center transition-colors cursor-pointer border border-transparent hover:border-indigo-100"
                               >
@@ -1048,7 +1182,11 @@ const UserManagementView: React.FC = () => {
                                 <button
                                   type="button"
                                   title={t('directory.edit_user')}
-                                  onClick={() => navigate(APP_ROUTES.admin.updateUser(user.id))}
+                                  onClick={() =>
+                                    navigate(
+                                      APP_ROUTES.admin.updateUser(user.id),
+                                    )
+                                  }
                                   className="w-8 h-8 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-500 hover:text-gray-700 flex items-center justify-center transition-colors cursor-pointer"
                                 >
                                   <Pencil size={15} />
@@ -1068,7 +1206,9 @@ const UserManagementView: React.FC = () => {
             {!loading && filteredUsers.length > 0 && (
               <div className="grid grid-cols-1 gap-3 lg:hidden">
                 {filteredUsers.map((user) => {
-                  const fullName = capitalizeWords(`${user.firstName} ${user.lastName}`);
+                  const fullName = capitalizeWords(
+                    `${user.firstName} ${user.lastName}`,
+                  );
                   const palette = getAvatarPalette(fullName);
 
                   const initials =
@@ -1080,7 +1220,7 @@ const UserManagementView: React.FC = () => {
                       .join('') || '?';
 
                   const userRoles = (user.roles || []).filter(
-                    (r) => r !== UserRole.USER && (r as string) !== 'USER'
+                    (r) => r !== UserRole.USER && (r as string) !== 'USER',
                   );
 
                   return (
@@ -1104,7 +1244,7 @@ const UserManagementView: React.FC = () => {
                                   'w-11 h-11 rounded-full flex items-center justify-center font-bold text-xs select-none border',
                                   palette.bg,
                                   palette.text,
-                                  palette.border
+                                  palette.border,
                                 )}
                               >
                                 {initials}
@@ -1116,9 +1256,9 @@ const UserManagementView: React.FC = () => {
                                 user.state === UserState.ACTIVE
                                   ? 'bg-emerald-500'
                                   : user.state === UserState.DISABLE ||
-                                    user.state === UserState.INACTIVE
-                                  ? 'bg-rose-500'
-                                  : 'bg-amber-500'
+                                      user.state === UserState.INACTIVE
+                                    ? 'bg-rose-500'
+                                    : 'bg-amber-500',
                               )}
                             />
                           </div>
@@ -1134,7 +1274,9 @@ const UserManagementView: React.FC = () => {
                               {fullName}
                             </h3>
                             <p className="text-xs text-gray-500 mt-0.5 truncate">
-                              Doc: {user.nationalId || 'Sin documento'}
+                              {user.nationalId
+                                ? `${user.nationalIdType || 'CC'}: ${user.nationalId}`
+                                : t('directory.no_document')}
                             </p>
                           </div>
                         </div>
@@ -1146,22 +1288,45 @@ const UserManagementView: React.FC = () => {
                             user.state === UserState.ACTIVE
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : user.state === UserState.DISABLE ||
-                                user.state === UserState.INACTIVE
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  user.state === UserState.INACTIVE
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200',
                           )}
                         >
                           {user.state === UserState.ACTIVE
                             ? t('directory.state_active')
-                            : user.state === UserState.DISABLE || user.state === UserState.INACTIVE
-                            ? t('directory.state_inactive')
-                            : t('directory.state_pending')}
+                            : user.state === UserState.DISABLE ||
+                                user.state === UserState.INACTIVE
+                              ? t('directory.state_inactive')
+                              : t('directory.state_pending')}
                         </span>
                       </div>
 
                       {/* Middle: Role Badges */}
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {userRoles.length === 0 && (
+                        {user.isKid && (
+                          <span
+                            className={clsx(
+                              'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
+                              isFemaleGender(user.gender)
+                                ? 'bg-pink-50 text-pink-700 border-pink-200/80'
+                                : 'bg-sky-50 text-sky-700 border-sky-200/80',
+                            )}
+                          >
+                            {isFemaleGender(user.gender) ? (
+                              <FaChildDress size={11} />
+                            ) : (
+                              <FaChild size={11} />
+                            )}
+                            <span>
+                              {isFemaleGender(user.gender)
+                                ? t('directory.badge_kid_female')
+                                : t('directory.badge_kid')}
+                            </span>
+                          </span>
+                        )}
+
+                        {userRoles.length === 0 && !user.isKid && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-50 text-slate-600 border border-slate-200/80">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                             <span>{t('directory.general_member')}</span>
@@ -1169,7 +1334,8 @@ const UserManagementView: React.FC = () => {
                         )}
 
                         {userRoles.map((role) => {
-                          const meta = ALL_SYSTEM_ROLES_METADATA[role as AppRole];
+                          const meta =
+                            ALL_SYSTEM_ROLES_METADATA[role as AppRole];
                           const label = meta?.name || role;
                           const style = getRoleBadgeStyle(role);
                           return (
@@ -1179,10 +1345,15 @@ const UserManagementView: React.FC = () => {
                                 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
                                 style.bg,
                                 style.text,
-                                style.border
+                                style.border,
                               )}
                             >
-                              <span className={clsx('w-1.5 h-1.5 rounded-full', style.dot)} />
+                              <span
+                                className={clsx(
+                                  'w-1.5 h-1.5 rounded-full',
+                                  style.dot,
+                                )}
+                              />
                               <span>{label}</span>
                             </span>
                           );
@@ -1215,7 +1386,10 @@ const UserManagementView: React.FC = () => {
 
             {/* Pagination & Infinite Scroll Sentinel */}
             {!loading && filteredUsers.length > 0 && (
-              <div ref={sentinelRef} className="py-4 flex flex-col items-center justify-center">
+              <div
+                ref={sentinelRef}
+                className="py-4 flex flex-col items-center justify-center"
+              >
                 {loadingMore && (
                   <div className="flex items-center gap-2 py-2 px-4 bg-white rounded-full border border-gray-100 shadow-2xs text-xs font-semibold text-gray-500">
                     <Loader2 size={16} className="animate-spin text-primary" />
@@ -1232,12 +1406,17 @@ const UserManagementView: React.FC = () => {
                     <span>{t('directory.load_more')}</span>
                   </button>
                 )}
-                {!loadingMore && !hasMore && <EndOfListFunnyBadge type="users" />}
+                {!loadingMore && !hasMore && (
+                  <EndOfListFunnyBadge type="users" />
+                )}
               </div>
             )}
 
             {/* Safe spacer */}
-            <div className="h-16 sm:h-20 shrink-0 pointer-events-none" aria-hidden="true" />
+            <div
+              className="h-16 sm:h-20 shrink-0 pointer-events-none"
+              aria-hidden="true"
+            />
           </div>
         </PullToRefresh>
       </div>

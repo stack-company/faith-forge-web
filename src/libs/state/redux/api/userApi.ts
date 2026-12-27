@@ -1,4 +1,7 @@
-import { HttpRequestMethod, MicroserviceEnum } from '@/libs/common-types/global';
+import {
+  HttpRequestMethod,
+  MicroserviceEnum,
+} from '@/libs/common-types/global';
 import {
   ICompleteAccountSetupPayload,
   ICompleteAccountSetupResponse,
@@ -37,12 +40,17 @@ export const userApi = baseApi.injectEndpoints({
       invalidatesTags: ['UserOverview'],
     }),
 
-    getVapidPublicKey: builder.query<{ publicKey: string }, { token?: string } | void>({
+    getVapidPublicKey: builder.query<
+      { publicKey: string },
+      { token?: string } | void
+    >({
       query: (args) => ({
         microservice: MicroserviceEnum.User,
         url: '/push/vapid-public-key',
         method: HttpRequestMethod.GET,
-        headers: args?.token ? { Authorization: `Bearer ${args.token}` } : undefined,
+        headers: args?.token
+          ? { Authorization: `Bearer ${args.token}` }
+          : undefined,
       }),
     }),
 
@@ -55,11 +63,16 @@ export const userApi = baseApi.injectEndpoints({
         url: '/push/subscribe',
         method: HttpRequestMethod.POST,
         data: { subscription: payload.subscription },
-        headers: payload.token ? { Authorization: `Bearer ${payload.token}` } : undefined,
+        headers: payload.token
+          ? { Authorization: `Bearer ${payload.token}` }
+          : undefined,
       }),
     }),
 
-    unsubscribePushNotification: builder.mutation<{ success: boolean }, { endpoint: string }>({
+    unsubscribePushNotification: builder.mutation<
+      { success: boolean },
+      { endpoint: string }
+    >({
       query: (payload) => ({
         microservice: MicroserviceEnum.User,
         url: '/push/unsubscribe',
@@ -81,14 +94,16 @@ export const userApi = baseApi.injectEndpoints({
       providesTags: ['Notification'],
     }),
 
-    markInAppNotificationAsRead: builder.mutation<{ success: boolean }, string>({
-      query: (id) => ({
-        microservice: MicroserviceEnum.User,
-        url: `/user/notifications/${id}/read`,
-        method: HttpRequestMethod.PATCH,
-      }),
-      invalidatesTags: ['Notification'],
-    }),
+    markInAppNotificationAsRead: builder.mutation<{ success: boolean }, string>(
+      {
+        query: (id) => ({
+          microservice: MicroserviceEnum.User,
+          url: `/user/notifications/${id}/read`,
+          method: HttpRequestMethod.PATCH,
+        }),
+        invalidatesTags: ['Notification'],
+      },
+    ),
 
     respondInAppNotification: builder.mutation<
       { success: boolean; message: string },
@@ -103,7 +118,10 @@ export const userApi = baseApi.injectEndpoints({
       invalidatesTags: ['Notification'],
     }),
 
-    deleteInAppNotification: builder.mutation<{ success: boolean; message?: string }, string>({
+    deleteInAppNotification: builder.mutation<
+      { success: boolean; message?: string },
+      string
+    >({
       query: (id) => ({
         microservice: MicroserviceEnum.User,
         url: `/user/notifications/${id}`,
@@ -112,16 +130,17 @@ export const userApi = baseApi.injectEndpoints({
       invalidatesTags: ['Notification'],
     }),
 
-    clearReadInAppNotifications: builder.mutation<{ success: boolean; deletedCount: number }, void>(
-      {
-        query: () => ({
-          microservice: MicroserviceEnum.User,
-          url: '/user/notifications/read',
-          method: HttpRequestMethod.DELETE,
-        }),
-        invalidatesTags: ['Notification'],
-      },
-    ),
+    clearReadInAppNotifications: builder.mutation<
+      { success: boolean; deletedCount: number },
+      void
+    >({
+      query: () => ({
+        microservice: MicroserviceEnum.User,
+        url: '/user/notifications/read',
+        method: HttpRequestMethod.DELETE,
+      }),
+      invalidatesTags: ['Notification'],
+    }),
 
     getPendingTerms: builder.query<
       {
@@ -174,7 +193,10 @@ export const userApi = baseApi.injectEndpoints({
       providesTags: ['UserTerms'],
     }),
 
-    verifyActivationToken: builder.query<IVerifyActivationTokenResponse, { token: string }>({
+    verifyActivationToken: builder.query<
+      IVerifyActivationTokenResponse,
+      { token: string }
+    >({
       query: ({ token }) => ({
         microservice: MicroserviceEnum.User,
         url: '/auth/verify-activation-token',
@@ -203,17 +225,21 @@ export const userApi = baseApi.injectEndpoints({
         microservice: MicroserviceEnum.User,
         url: '/user/search-by-national-id',
         method: HttpRequestMethod.GET,
-        params: {
-          nationalId,
-          ...(nationalIdType ? { nationalIdType } : {}),
-        },
+        params: { nationalId, ...(nationalIdType ? { nationalIdType } : {}) },
       }),
       transformResponse: (response: IUser | '' | null | undefined) =>
-        response && typeof response === 'object' && response.id ? response : null,
+        response && typeof response === 'object' && response.id
+          ? response
+          : null,
     }),
 
     getGlobalUsers: builder.query<
-      { data: IUser[]; currentPage?: number; totalPages?: number; total?: number },
+      {
+        data: IUser[];
+        currentPage?: number;
+        totalPages?: number;
+        total?: number;
+      },
       {
         page?: number;
         limit?: number;
@@ -221,6 +247,7 @@ export const userApi = baseApi.injectEndpoints({
         filterByLastName?: string;
         filterByNationalId?: string;
         filterByHasNationalId?: boolean;
+        filterByIsKid?: boolean;
       } | void
     >({
       query: (params) => ({
