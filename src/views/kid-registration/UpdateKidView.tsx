@@ -95,7 +95,8 @@ const UpdateKidView: React.FC = () => {
         setPhotoBlob(resized);
         setPhotoPreview(URL.createObjectURL(resized));
         setIsPhotoRemoved(false);
-      } catch {
+      } catch (error) {
+        console.error('Error processing selected image:', error);
         toast.error('Error al procesar la imagen seleccionada');
       }
     }

@@ -57,11 +57,12 @@ export const resizeAndCropImageToSquare = async (
   const img = document.createElement('img');
   const canvas = document.createElement('canvas');
   const tempCanvas = document.createElement('canvas');
+  const outputMimeType = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
-      img.src = e.target?.result as string;
+      img.onerror = () => reject(new Error('Error al cargar la imagen'));
       img.onload = async () => {
         // Define square crop size based on the shorter side
         const size = Math.min(img.width, img.height);
@@ -91,14 +92,28 @@ export const resizeAndCropImageToSquare = async (
         canvas.width = targetSizeInPixels;
         canvas.height = targetSizeInPixels;
 
-        let quality = 0.9;
-        let currentBlob: Blob | null = null;
-
         try {
-          do {
-            const resizedCanvas = await pica.resize(tempCanvas, canvas);
+          let resizedCanvas: HTMLCanvasElement = canvas;
+          try {
+            resizedCanvas = await pica.resize(tempCanvas, canvas);
+          } catch (picaError) {
+            console.warn('Pica resize failed, falling back to canvas drawImage:', picaError);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('Error al obtener el contexto del lienzo'));
+              return;
+            }
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(tempCanvas, 0, 0, targetSizeInPixels, targetSizeInPixels);
+          }
+
+          let quality = 0.9;
+          let currentBlob: Blob | null = null;
+
+          while (quality >= 0.1) {
             const blob = await new Promise<Blob | null>((resolveBlob) =>
-              resizedCanvas.toBlob(resolveBlob, file.type || 'image/jpeg', quality),
+              resizedCanvas.toBlob(resolveBlob, outputMimeType, quality),
             );
 
             if (!blob) {
@@ -112,14 +127,15 @@ export const resizeAndCropImageToSquare = async (
               return;
             }
 
-            quality -= 0.1;
-          } while (quality > 0);
+            quality = Math.round((quality - 0.1) * 10) / 10;
+          }
 
           resolve(currentBlob!);
         } catch (err) {
           reject(err);
         }
       };
+      img.src = e.target?.result as string;
     };
     reader.onerror = () => reject(new Error('Error al leer el archivo'));
     reader.readAsDataURL(file);

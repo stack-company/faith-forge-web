@@ -56,6 +56,9 @@ import { APP_ROUTES } from '@/config/routes';
 import { formatPersonShortName } from '@/libs/utils/text';
 import { useChurchTerm, getVolunteerRoleLabel } from '@/libs/hooks/useTerm';
 import { usePermissions } from '@/libs/hooks/usePermissions';
+import { useGetCalendarMeetingsQuery } from '@/libs/state/redux/api/churchApi';
+import { DATE_FORMAT_ISO } from '@/libs/common-types/constants';
+import { DEFAULT_CHURCH_TIMEZONE } from '@/libs/utils/date';
 
 interface SettingsModalProps {
   open: boolean;
@@ -416,14 +419,56 @@ const SettingsModal = ({
   const rawMeetings: any[] =
     (meetings as any).meetingsByCampus?.[selectedCampusId] || meetings.data || [];
 
+  const { weekFrom, weekTo, todayIso } = useMemo(() => {
+    const now = dayjs().tz(DEFAULT_CHURCH_TIMEZONE);
+    return {
+      todayIso: now.format(DATE_FORMAT_ISO),
+      weekFrom: now.startOf('week').format(DATE_FORMAT_ISO),
+      weekTo: now.endOf('week').format(DATE_FORMAT_ISO),
+    };
+    // Recompute when modal opens so day/week rollovers stay current
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const { data: calendarMeetings = [] } = useGetCalendarMeetingsQuery(
+    {
+      churchCampusId: selectedCampusId,
+      from: weekFrom,
+      to: weekTo,
+    },
+    {
+      skip: !open || !selectedCampusId,
+      refetchOnMountOrArgChange: true,
+    },
+  );
+
+  const { cancelledWeekMeetingIds, cancelledTodayMeetingIds } = useMemo(() => {
+    const weekIds = new Set<string>();
+    const todayIds = new Set<string>();
+    calendarMeetings.forEach((cm) => {
+      if (!cm.isCancelled || !cm.meeting?.id) return;
+      weekIds.add(cm.meeting.id);
+      if (cm.serviceDate?.substring(0, 10) === todayIso) {
+        todayIds.add(cm.meeting.id);
+      }
+    });
+    return { cancelledWeekMeetingIds: weekIds, cancelledTodayMeetingIds: todayIds };
+  }, [calendarMeetings, todayIso]);
+
   const availableMeetings = useMemo(() => {
-    if (!isDayRestrictedRole) return rawMeetings;
-    const todayDayNum = dayjs().day();
+    if (!isDayRestrictedRole) {
+      return rawMeetings.filter((m: any) => !cancelledWeekMeetingIds.has(m.id));
+    }
+    const todayDayNum = dayjs().tz(DEFAULT_CHURCH_TIMEZONE).day();
     return rawMeetings.filter((m: any) => {
       const mDay = getMeetingDayNum(m.day);
-      return mDay === todayDayNum && m.state === ChurchMeetingStateEnum.ACTIVE;
+      return (
+        mDay === todayDayNum &&
+        m.state === ChurchMeetingStateEnum.ACTIVE &&
+        !cancelledTodayMeetingIds.has(m.id)
+      );
     });
-  }, [isDayRestrictedRole, rawMeetings]);
+  }, [isDayRestrictedRole, rawMeetings, cancelledWeekMeetingIds, cancelledTodayMeetingIds]);
 
   // Auto-select meeting if only 1 meeting available for today
   useEffect(() => {
